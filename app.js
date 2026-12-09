@@ -590,7 +590,7 @@
       const fut = recs.filter((r) => !r.now && ahead(r)), past = recs.filter((r) => !r.now && !ahead(r));
       return `<div class="u-g" data-grp="${esc(g)}">
         <div class="u-c u-name">${esc(g)}</div>
-        <div class="u-c">${cur ? `<b class="u-srvnow">${esc(cur.server)}</b><br><span class="muted small">${fmtFull(cur.since)}부터</span>` : `<span class="muted">서버 미정</span>`}</div>
+        <div class="u-c">${cur ? `<b class="u-srvnow">${esc(cur.server)}</b><span class="muted small">${fmtFull(cur.since)}부터</span>` : `<span class="muted">서버 미정</span>`}</div>
         <div class="u-c u-recs">${cur ? recLine(cur) : ""}${fut.map(recLine).join("")}
           ${past.length ? `<details class="u-past"><summary class="small">지난 기록 ${past.length}개</summary>${past.map(recLine).join("")}</details>` : ""}</div>
         <div class="u-c u-add"><select class="u-srv">${srvOpts("")}</select>

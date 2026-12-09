@@ -289,7 +289,8 @@ input[type=checkbox], input[type=radio] { min-width: 0; width: auto; }
 .u-add .u-k { display: inline-flex; flex-direction: column; gap: 2px; }
 
 /* 시즌 서버 설정 표 (12/10): 길드 한 줄 = 길드 · 지금 서버 · 서버 기록 · 서버 이전 넣기 */
-.u-tbl { display: grid; grid-template-columns: 5em 9em minmax(0, 1fr) auto; column-gap: 16px; align-items: center; margin: 8px 0 12px; }
+.u-tbl { display: grid; grid-template-columns: 5em 9em minmax(0, 1fr) auto; column-gap: 0; align-items: center; margin: 8px 0 12px; }
+.u-tbl > .u-h, .u-tbl .u-c { padding-right: 16px; }   /* 칸 사이 틈 없이 → 밑줄이 한 줄로 이어짐 */
 .u-tbl > .u-h { font-size: 12px; color: var(--muted); padding: 0 0 6px; border-bottom: 1px solid var(--line); }
 .u-tbl > .u-g { display: contents; }
 .u-tbl .u-c { padding: 10px 0; border-bottom: 1px solid var(--line); align-self: stretch; display: flex; flex-direction: column; justify-content: center; min-width: 0; }
