@@ -273,3 +273,5 @@ tr.sortable-ghost { opacity: .4; }
 .u-row > label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .u-row > label > input[type=checkbox] { width: auto; margin: 0; }
 .sec-hr { border: 0; border-top: 1px solid var(--line); margin: 18px 0 14px; }   /* 카드 안 구역 나눔 (12/10) */
+/* 체크박스 · 라디오는 입력칸 최소 너비(90px)를 받지 않게 (12/10: 확정 체크박스가 글자와 떨어지던 것) */
+input[type=checkbox], input[type=radio] { min-width: 0; width: auto; }
