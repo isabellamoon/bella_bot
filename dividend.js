@@ -176,7 +176,7 @@
       .map((m) => `<option value="${esc(m.user_id)}">${esc(m.name)}${m.grp ? ` (${esc(m.grp)})` : ""}</option>`).join("")}</select>`;
     // 칸 틀 (12/10 사용자): 모든 카드가 같은 열 — 길드 · 지정된 사람 · 고르기 · 버튼. 칸 이름은 칸 위
     const none = `<span class="muted small">없음</span>`;
-    const head = (who2) => `<div class="dv-h">길드</div><div class="dv-h">${who2}</div><div class="dv-h"></div><div class="dv-h"></div>`;
+    const head = (who2) => `<div class="dv-h">길드</div><div class="dv-h">${who2}</div><div class="dv-h"></div><div class="dv-h"></div><div class="dv-hl"></div>`;
     const line = (label, people, pk, btn) => `<div><b>${label}</b></div><div class="dv-p">${people || none}</div><div>${pk || ""}</div><div>${btn || ""}</div>`;
     let h = "";
     if (me.sup) {
@@ -581,10 +581,13 @@
       + ".dv-s input{width:100%;box-sizing:border-box}.dv-s>.dv-l{font-size:12px;color:var(--muted)}"
       + ".dv-s .dv-w{display:flex;gap:4px;align-items:center;min-width:0}.dv-s .dv-w>input{width:5em;flex:none}"
       + ".dv-pc{display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);gap:6px;align-items:center;width:100%}.dv-pc select{width:100%;min-width:0}"
-      + ".dv-rl{display:grid;grid-template-columns:8em minmax(0,1fr) 16em 6em;gap:8px 10px;align-items:center;max-width:1100px}"
+      + ".dv-rl{display:grid;grid-template-columns:8em minmax(0,1fr) 16em 6em;column-gap:10px;row-gap:4px;align-items:stretch;max-width:1100px;margin-top:12px}"
+      + ".dv-rl>*:not(.dv-h):not(.dv-hl){min-height:40px;display:flex;align-items:center}"
+      + ".dv-rl>.dv-hl{grid-column:1/-1;border-top:1px solid var(--line);margin:2px 0 4px}"
+      + ".dv-rl>.dv-p>.chk{display:inline-flex;align-items:center;height:30px;padding:0 8px;box-sizing:border-box}"
       + ".dv-rl .dv-pick{background:#fff;color:#1e2a4a;border-color:#c9d1e6}.dv-rl .dv-pick option{background:#fff;color:#1e2a4a}"
       + ".dv-rl>div>button{width:100%}"
-      + ".dv-rl>.dv-h{font-size:12px;color:var(--muted);padding-bottom:2px;border-bottom:1px solid var(--line)}.dv-rl select{width:100%;min-width:0}"
+      + ".dv-rl>.dv-h{font-size:12px;color:var(--muted);padding-bottom:2px}.dv-rl select{width:100%;min-width:0}"
       + ".dv-rl>.dv-p{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0}"
       + ".dv-dd{display:grid;grid-template-columns:minmax(0,10em) 5em minmax(0,8em) auto 40px;gap:6px 8px;align-items:center;max-width:620px}"
       + ".dv-dd>input,.dv-dd>select{width:100%;box-sizing:border-box}.dv-dd>.dv-h{font-size:12px;color:var(--muted);border-bottom:1px solid var(--line)}"
