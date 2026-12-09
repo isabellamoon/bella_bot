@@ -412,7 +412,7 @@
         <label class="field">디스코드 닉네임 규칙 <span class="muted small">{길드} = 길드 꼬리표 · {닉} = 게임 닉</span>
           <div class="row"><select id="s-nrule-pick"><option value="">— 고르기 —</option>${NICK_RULES.map((r) => `<option ${r === rule ? "selected" : ""}>${esc(r)}</option>`).join("")}<option value="custom" ${rule && !NICK_RULES.includes(rule) ? "selected" : ""}>직접 적기</option></select>
             <input id="s-nrule" maxlength="40" placeholder="{길드}/{닉}" value="${esc(rule)}" style="flex:1"></div></label>
-        <label class="field">길드 꼬리표 낱말 (쉼표로 · 연합이면 여러 개)<input id="s-ntags" maxlength="80" placeholder="아래, 폭군" value="${esc(s.nick_tags || "")}"></label>
+        <label class="field">길드 꼬리표(키워드) <span class="muted small">쉼표로 · 연합이면 여러 개 · 여기 넣은 길드가 위 시즌 서버 설정에 줄로 생겨요 (빼면 줄만 숨김, 기록은 그대로)</span><input id="s-ntags" maxlength="80" placeholder="아래, 폭군" value="${esc(s.nick_tags || "")}"></label>
         <label class="field">넣어 보기 <span class="muted small">디스코드 닉을 적으면 봇이 읽을 게임 닉이 보여요 (저장 안 됨)</span><input id="s-ntest" placeholder="아래/머리아래들킴"></label>
         <p class="muted small" id="s-nprev"></p>
         ${saveBtn("srv")}
@@ -539,6 +539,7 @@
       await q(sb.from("boss_settings").upsert({ guild_id: G(), ...patch }, { onConflict: "guild_id" }));
       mark(card, false);
       toast(`${card.querySelector("h2").textContent.trim()} 저장했어요`);
+      if (k === "srv") unionBox($("#union-box"), text).catch(() => {});   // 길드 꼬리표(키워드) = 시즌 서버 설정 길드 줄 → 바로 다시 그림
     }));
     unionBox($("#union-box"), text).catch(() => { const b = $("#union-box"); if (b) b.innerHTML = `<p class="muted small">연합 설정을 불러오지 못했어요.</p>`; });
   }
@@ -561,7 +562,6 @@
     ]);
     const grps = [...new Set(un.map((r) => r.grp))];
     const nowOf = (g) => un.find((r) => r.grp === g && r.now && r.server);
-    const nowIso = kstIso(new Date());
     // 서버 N개: 지금 서버가 있는 길드만 셈. 서버를 안 넣은 길드는 '서버 미정'
     const bySrv = {};
     grps.forEach((g) => { const c = nowOf(g); if (c) (bySrv[c.server] ||= { group: c.server_group, grps: [] }).grps.push(g); });
@@ -571,32 +571,42 @@
     srvList.forEach((sv) => (byGroup[bySrv[sv].group] ||= []).push(sv));
     const srvOpts = (cur) => `<option value="">— 서버 고르기 —</option>` +
       servers.map((x) => `<option value="${esc(x.server)}" ${x.server === cur ? "selected" : ""}>${esc(x.server)}${x.official_name ? ` · ${esc(x.official_name)}` : ""}</option>`).join("");
-    const hist = (g) => un.filter((r) => r.grp === g && r.server).map((r) => {
-      const ahead = r.since > nowIso;
-      return `<div class="small">${r.now ? "<b>" : ""}${fmtDate(r.since)}부터 ${esc(r.server)}${r.now ? "</b> (지금)" : ""}${ahead ? " (앞날)" : ""}
+    // 시즌 서버 설정 (12/10 사용자): 길드 줄 = 길드 꼬리표(키워드). 길드마다 '지금 서버' 한 줄 크게 · 앞날 줄은 보임 · 지난 기록은 접음 · 줄마다 [빼기]
+    //   앞날 = 지금보다 1분 넘게 뒤 (몇 초 차이로 '앞날'이 붙던 것 고침)
+    const ahead = (r) => Date.parse(r.since) > Date.now() + 60e3;
+    const canDel = (r) => !r.confirmed || state.botOwner;   // 확정된 줄은 봇 주인 · 마스터만 (DB가 다시 검사)
+    const recLine = (r) => `<div class="u-rec">${fmtDate(r.since)}부터 <b>${esc(r.server)}</b>${r.now ? " (지금)" : ahead(r) ? " (앞날)" : ""}
         ${r.confirmed ? `<span class="badge on">확정 ${esc(fmtDate(r.confirmed_at))}</span>` : ""}
-        <span class="muted">${esc(r.set_by_name || "")}</span>
-        ${state.botOwner ? `<button class="small" data-conf="${r.id}" data-on="${r.confirmed ? 0 : 1}">${r.confirmed ? "확정 풀기" : "확정"}</button>` : ""}</div>`;
-    }).join("") || `<span class="muted small">서버 미정</span>`;
+        <span class="muted small">${esc(r.set_by_name || "")}</span>
+        ${state.botOwner ? `<button class="small" data-conf="${r.id}" data-on="${r.confirmed ? 0 : 1}">${r.confirmed ? "확정 풀기" : "확정"}</button>` : ""}
+        ${canDel(r) ? `<button class="small" data-del="${r.id}" data-what="${esc(`${r.grp} · ${fmtDate(r.since)}부터 ${r.server}`)}">빼기</button>` : ""}</div>`;
+    const guildBlock = (g) => {
+      const recs = un.filter((r) => r.grp === g && r.server), cur = recs.find((r) => r.now);
+      const fut = recs.filter((r) => !r.now && ahead(r)), past = recs.filter((r) => !r.now && !ahead(r));
+      return `<div class="u-g" data-grp="${esc(g)}">
+        <div class="u-now"><span class="u-name">${esc(g)}</span>${cur ? `지금 서버: <b>${esc(cur.server)}</b> <span class="muted">(${fmtDate(cur.since)}부터)</span>` : `<span class="muted">서버 미정</span>`}</div>
+        ${cur ? recLine(cur) : ""}${fut.map(recLine).join("")}
+        ${past.length ? `<details class="u-past"><summary class="small">지난 기록 ${past.length}개</summary>${past.map(recLine).join("")}</details>` : ""}
+        <div class="u-add"><span class="small muted">서버 이전 넣기 (서버 · 옮긴 시각)</span>
+          <div class="row"><select class="u-srv">${srvOpts("")}</select>
+            <input type="datetime-local" class="u-since" title="이 서버로 옮긴 시각. 비우면 지금, 앞날로 미리 넣어도 돼요">
+            ${state.botOwner ? `<label class="small"><input type="checkbox" class="u-conf"> 확정</label>` : ""}
+            <button class="primary u-save">넣기</button></div></div>
+      </div>`;
+    };
     const again = () => unionBox(box, textChans);
     const ctx = { gid, srvList, chans, turns, textChans, again };
     box.innerHTML = `
       ${servers.length ? "" : `<p class="muted small">⚠️ 서버 표가 비어 있어요. 봇 주인 · 마스터가 '디스코드 서버' 탭의 서버 표에 공지 「서버 현황 안내」의 서버를 넣으면 고를 수 있어요.</p>`}
-      <div class="table-wrap"><table><thead><tr><th>길드</th><th>서버 기록</th><th>시즌 서버 넣기 (꼬리표 · 이전 날짜)</th></tr></thead><tbody>
-        ${grps.map((g) => `<tr data-grp="${esc(g)}"><td><b>${esc(g)}</b></td><td>${hist(g)}</td>
-          <td><div class="u-row"><select class="u-srv">${srvOpts("")}</select>
-            <input type="datetime-local" class="u-since" title="이 서버에 있기 시작한 시각. 비우면 지금, 앞날로 미리 넣어도 돼요">
-            ${state.botOwner ? `<label class="small"><input type="checkbox" class="u-conf"> 확정</label>` : ""}
-            <button class="primary u-save">넣기</button></div></td></tr>`).join("") || `<tr><td colspan="3" class="muted">분배의 연합 길드 구성(수퍼바이저가 정함)에 길드가 아직 없어요.</td></tr>`}
-      </tbody></table></div>
-      <p><b>연합이 배치된 서버는 총 ${srvList.length}개입니다.</b>${undecided.length ? ` · 서버 미정: ${undecided.map(esc).join(" · ")}` : ""}</p>
+      ${grps.map(guildBlock).join("") || `<p class="muted small">아래 닉네임 규칙의 길드 꼬리표(키워드)에 길드를 넣고 저장하면 길드마다 줄이 생겨요.</p>`}
+      <p><b>이 연합은 서버 ${srvList.length}개</b>${undecided.length ? ` · 서버 미정: ${undecided.map(esc).join(" · ")}` : ""}</p>
       ${Object.entries(byGroup).map(([grp, svs]) => `<div class="small">서버 그룹 <b>${esc(grp)}</b>: ${svs.map((sv) => `${esc(sv)} (${bySrv[sv].grps.map(esc).join(" · ")})`).join(" / ")}
         ${svs.length > 1 ? `<span class="muted"> — 인터보스를 같이 봐요</span>` : ""}</div>`).join("")}
       ${CT ? CT.html(ctx) : ""}`;
-    // 이 칸의 입력은 카드 [저장](기본 서버 · 닉 규칙)과 따로 바로 저장 → 카드 '바꿈' 표시를 켜지 않게
+    // 이 칸의 입력은 카드 [저장](닉 규칙)과 따로 바로 저장 → 카드 '바꿈' 표시를 켜지 않게
     ["input", "change"].forEach((ev) => box.addEventListener(ev, (e) => e.stopPropagation()));
     box.querySelectorAll(".u-save").forEach((b) => (b.onclick = async () => {
-      const tr = b.closest("tr"), g = tr.dataset.grp, srv = tr.querySelector(".u-srv").value;
+      const tr = b.closest(".u-g"), g = tr.dataset.grp, srv = tr.querySelector(".u-srv").value;
       if (!srv) { toast("서버를 골라 주세요", true); return; }
       const since = localToKst(tr.querySelector(".u-since").value), conf = !!(tr.querySelector(".u-conf") || {}).checked;
       await q(sb.rpc("web_guild_server_save", { gid, g, srv, since, confirm: conf }));
@@ -605,6 +615,12 @@
     box.querySelectorAll("button[data-conf]").forEach((b) => (b.onclick = async () => {
       await q(sb.rpc("web_guild_server_confirm", { sid: b.dataset.conf, on_: b.dataset.on === "1" }));
       toast(b.dataset.on === "1" ? "확정했어요" : "확정을 풀었어요"); again();
+    }));
+    box.querySelectorAll("button[data-del]").forEach((b) => (b.onclick = async () => {
+      if (!confirm(`이 서버 기록을 뺄까요? 지우면 되돌릴 수 없어요.
+${b.dataset.what}`)) return;
+      await q(sb.rpc("web_guild_server_del", { sid: b.dataset.del }));
+      toast("서버 기록을 뺐어요"); again();
     }));
     if (CT) CT.wire(box, ctx);
   }

@@ -275,3 +275,14 @@ tr.sortable-ghost { opacity: .4; }
 .sec-hr { border: 0; border-top: 1px solid var(--line); margin: 18px 0 14px; }   /* 카드 안 구역 나눔 (12/10) */
 /* 체크박스 · 라디오는 입력칸 최소 너비(90px)를 받지 않게 (12/10: 확정 체크박스가 글자와 떨어지던 것) */
 input[type=checkbox], input[type=radio] { min-width: 0; width: auto; }
+/* 시즌 서버 설정 (12/10): 길드마다 한 덩어리 — 지금 서버 한 줄 크게 · 기록 줄 · 지난 기록 접음 · 서버 이전 넣기 */
+.u-g { border-top: 1px solid var(--line); padding: 10px 0 12px; }
+.u-g:first-child { border-top: 0; }
+.u-now { font-size: 16px; margin-bottom: 4px; }
+.u-now .u-name { display: inline-block; min-width: 5em; font-weight: 700; }
+.u-rec { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: 13px; padding: 2px 0 2px 5em; }
+.u-past { padding-left: 5em; margin: 2px 0; }
+.u-past > summary { cursor: pointer; color: var(--muted); }
+.u-past .u-rec { padding-left: 0; }
+.u-add { padding-left: 5em; margin-top: 6px; }
+@media (max-width: 760px) { .u-rec, .u-past, .u-add { padding-left: 0; } .u-now .u-name { display: block; } }
