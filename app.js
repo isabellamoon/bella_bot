@@ -186,9 +186,11 @@
     document.title = `${g && g.name ? `[${g.name}] ` : ""}버추얼 벨라 가이드페이지`;   // 브라우저 탭에도 지금 서버
     // 길드원(관리자 아님): 보스 현황(읽기) · 내 출석 · 버추얼 벨라 탭만
     state.member = !!g && g.role === "member";
-    const MEMBER_OK = ["bosses", "attendance", "vbella"];
+    const divOn = gid === "1549769873440112750";   // 💰 분배 (dividend.js, 브랜치S): 이 서버 한 곳만 · 길드원도 탭은 보임 (볼 수 있는 범위는 DB 함수가 가름)
+    const MEMBER_OK = ["bosses", "attendance", "vbella", ...(divOn ? ["dividend"] : [])];
     document.querySelectorAll("#tabs button[data-tab]").forEach((b) => {
       if (b.id === "tab-servers") { b.hidden = !state.botOwner; return; }
+      if (b.id === "tab-dividend") { b.hidden = !divOn; return; }
       b.hidden = state.member && !MEMBER_OK.includes(b.dataset.tab);
     });
     if (state.member && !MEMBER_OK.includes(state.tab)) {
@@ -1753,10 +1755,10 @@
     }));
   }
 
-  const MEMBER_TABS = { bosses: memberBoardTab, attendance: memberAttendanceTab, vbella: memberVbellaTab };
+  const MEMBER_TABS = { bosses: memberBoardTab, attendance: memberAttendanceTab, vbella: memberVbellaTab, dividend: (v) => window.bellaDividend(v) };
 
-  const TABS = { bosses: bossesTab, settings: settingsTab, battles: battlesTab, attendance: attendanceTab, match: matchTab, admins: adminsTab, servers: serversTab, vbella: vbellaTab };
+  const TABS = { bosses: bossesTab, settings: settingsTab, battles: battlesTab, attendance: attendanceTab, match: matchTab, admins: adminsTab, servers: serversTab, vbella: vbellaTab, dividend: (v) => window.bellaDividend(v) };
   // 설정 도우미(setup-helper.js)가 각 카드와 같은 함수 · 상수로 읽고 저장하게 빌려줌
-  window.BELLA_WEB = { sb, q, G, state, toast, render, kstParts, fmtDate, suggestCats, cleanCats, BATTLE_TYPES, FARM_DEFAULT, FB_GROUPS, FB_REC, FB_MAX, buildTag, mb };
+  window.BELLA_WEB = { sb, q, G, state, toast, render, segmentsOf, kstParts, fmtDate, suggestCats, cleanCats, BATTLE_TYPES, FARM_DEFAULT, FB_GROUPS, FB_REC, FB_MAX, buildTag, mb };
   start();
 })();
