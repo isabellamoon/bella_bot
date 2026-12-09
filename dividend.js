@@ -187,7 +187,7 @@
         <div class="dv-rl">${head("매니저")}${d.grps.map((g) => line(esc(g), list("manager", g).map(who).join(""), pick(`rm-user-${esc(g)}`, g), `<button data-madd="${esc(g)}">+ 추가</button>`)).join("")}</div></div>`;
     }
     const og = me.sup ? d.grps : mgrOf;
-    h += `<div class="card"><h2>길드 운영진 <span class="muted small">(길드장부 작성 · 투표 권한 보유자, 길드 매니저 포함)</span></h2>
+    h += `<div class="card"><h2>길드 운영진 <span class="muted small">(길드장부 관리자, 길드분배 투표권자, 매니저도 운영진에 포함)</span></h2>
       <div class="dv-rl">${head("운영진")}${og.map((g) => line(esc(g), list("officer", g).map(who).join(""),
         mgrOf.includes(g) ? pick(`ro-user-${esc(g)}`, g) : "", mgrOf.includes(g) ? `<button data-oadd="${esc(g)}">+ 추가</button>` : "")).join("")}</div>
       ${me.sup && !mgrOf.length ? `<p class="muted small">운영진 지정은 길드 매니저 고유 권한입니다.</p>` : ""}</div>`;
