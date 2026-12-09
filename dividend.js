@@ -553,7 +553,7 @@
       + ".dv-hr{border:0;border-top:1px solid var(--line);margin:18px 0 14px;max-width:980px}"
       + ".dv-sum{font-weight:700}"
       // 길드장부 · 권한 · 가중치 규칙도 같은 규칙 (12/10 사용자): 라벨 열 너비 하나(.dv-r · .dv-s 첫 열 6em), 체크박스는 같은 너비 칸 격자(.dv-cb)
-      + ".dv-cb{display:grid;grid-template-columns:repeat(auto-fill,minmax(11em,1fr));gap:6px 12px;max-width:980px}"
+      + ".dv-cb{display:grid;grid-template-columns:repeat(auto-fill,minmax(14em,1fr));gap:4px 12px;max-width:1200px}"
       + ".dv-cb>label{display:flex;gap:6px;align-items:center;min-width:0;padding:3px 6px;border-radius:6px}"
       + ".dv-cb>label:hover{background:rgba(255,255,255,.04)}"
       + ".dv-cb>label>.dv-nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
