@@ -10,6 +10,23 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const won = (n) => Number(n || 0).toLocaleString("ko-KR");
   const num = (n) => { const x = Number(n || 0); return Number.isInteger(x) ? String(x) : x.toFixed(2); };
+  // 가중치 = 사람마다 점수에 곱하는 배수. 화면은 절대 퍼센트 (사용자 결정 12/09): 1.5 → 150%, 0.4 → 40%, 0 → 0% (몫 없음).
+  // 입력도 퍼센트 (40 → 저장 0.4). 저장은 소수 둘째 자리까지라 1% 단위
+  const wpct = (w, blank = "규칙") => {
+    if (w === "" || w == null) return blank;
+    const x = Number(w);
+    if (!Number.isFinite(x)) return "";
+    return x === 0 ? "0% (몫 없음)" : `${Math.round(x * 1000) / 10}%`;
+  };
+  const toPct = (w) => (w === "" || w == null ? "" : String(Math.round(Number(w) * 1000) / 10));   // 배수 → 입력칸 %
+  const fromPct = (v) => (v === "" || v == null ? null : Math.round(Number(v)) / 100);                // 입력칸 % → 배수
+  const pnote = (v, blank) => (v === "" || v == null ? blank : Number(v) === 0 ? "몫 없음" : `×${Math.round(Number(v)) / 100}`);
+  const WP = (v, blank = "규칙") => `<span class="wp muted small" style="display:inline-block;min-width:4.5em">${esc(pnote(v, blank))}</span>`;
+  // % 칸(input.wpi) 바로 뒤 배수를 입력하는 동안 바꿈 (저장 전에도)
+  const livePct = (root) => root.querySelectorAll("input.wpi").forEach((x) => {
+    const sp = x.nextElementSibling;
+    if (sp && x.addEventListener) x.addEventListener("input", () => { sp.textContent = pnote(x.value, x.dataset.blank ?? "규칙"); });
+  });
   const METHOD = { rotation: "주간 순번", rate: "연합 출석률", boss: "보스별", common: "연합 공동분배" };
   const METHOD_HELP = {
     rotation: "이 회차 수입 전부 → 차례인 길드 (출석 0이어도 받음)",
@@ -135,24 +152,24 @@
   // ---------- 골든멤버 (점수 × 가중치) · 기타누락자 (그 회차 분배에서 빠짐) — 연합장부 · 길드장부 같이 씀 ----------
   // 골든멤버 = 이름 · 가중치 · 세비 (사용자 결정 12/09). 가중치 빈칸 = 규칙(없으면 1), 0 = 몫 없이 세비만. 세비 = 정액(빈칸 0)
   function goldenCard(list, members, scope) {
-    const wv = (w) => (w == null ? "" : num(w));
-    return `<div class="card"><h2>⭐ 골든멤버 <span class="muted small">(이름 · 가중치 · 세비 — 가중치 빈칸 = 규칙, 0 = 몫 없이 세비만 · 세비 = 운영진 비용 · 수고비 같은 정액, 공제 다음 몫보다 먼저 줌)</span></h2>
+    return `<div class="card"><h2>⭐ 골든멤버 <span class="muted small">(이름 · 가중치 · 세비 — 가중치는 점수에 곱하는 %, 100% = 보통 · 빈칸 = 규칙 · 0% = 몫 없이 세비만 · 세비 = 운영진 비용 · 수고비 같은 정액, 공제 다음 몫보다 먼저 줌)</span></h2>
       ${list.length ? `<table><tr><th>이름</th><th>가중치</th><th>세비</th><th></th></tr>${list.map((x) => `<tr><td>${esc(x.name)}</td>
-          <td><input type="number" class="gm-w" data-uid="${esc(x.user_id)}" min="0" max="100" step="any" value="${wv(x.weight)}" placeholder="규칙" style="width:6em"></td>
+          <td><input type="number" class="gm-w wpi" data-uid="${esc(x.user_id)}" min="0" max="10000" step="1" value="${toPct(x.weight)}" placeholder="규칙" style="width:6em">% ${WP(toPct(x.weight))}</td>
           <td><input type="number" class="gm-fee" data-uid="${esc(x.user_id)}" min="0" step="1" value="${Number(x.fee || 0) ? esc(x.fee) : ""}" placeholder="0" style="width:8em"></td>
           <td><button class="gm-del" data-uid="${esc(x.user_id)}">−</button></td></tr>`).join("")}</table>` : `<p class="muted small">없음</p>`}
       <div class="row ed-only"><select id="gm-user">${members.filter((m) => !list.some((x) => x.user_id === m.user_id))
         .map((m) => `<option value="${esc(m.user_id)}">${esc(m.name)}${m.grp ? ` (${esc(m.grp)})` : ""}</option>`).join("")}</select>
-        가중치 <input type="number" id="gm-w" min="0" max="100" step="any" placeholder="규칙" style="width:6em">
+        가중치 <input type="number" id="gm-w" class="wpi" min="0" max="10000" step="1" placeholder="규칙" style="width:6em">% ${WP("")}
         세비 <input type="number" id="gm-fee" min="0" step="1" placeholder="0" style="width:8em"><button id="gm-add">+ 골든멤버</button></div>
     </div>`;
   }
   function bindGolden(box, rpc, again, scope) {
     const toast = window.BELLA_WEB.toast;
+    livePct(box);
     // 칸 읽기: 가중치 빈칸 = null(규칙), 세비 빈칸 = 0
     const read = (wEl, fEl) => {
-      const w = wEl.value === "" ? null : Number(wEl.value), f = fEl.value === "" ? 0 : Number(fEl.value);
-      if (w != null && !(w >= 0 && w <= 100)) { toast("가중치는 0~100 (빈칸 = 규칙)", true); return null; }
+      const w = fromPct(wEl.value), f = fEl.value === "" ? 0 : Number(fEl.value);
+      if (w != null && !(w >= 0 && w <= 100)) { toast("가중치는 0~10000% (빈칸 = 규칙)", true); return null; }
       if (!(Number.isInteger(f) && f >= 0)) { toast("세비는 0 이상 정수", true); return null; }
       return { w_: w, fee_: f };
     };
@@ -191,7 +208,7 @@
     const rows = await rpc("div_lognote_get", { gp: ui.logGrp || null, lim: 300 });
     // 내용 칸: 바뀐 값만 "이름: 전 → 후". 기록 자체엔 행 전부가 남지만 화면엔 군더더기 열(번호 · 서버 id · 만든 시각 등)은 뺌
     const HIDE = new Set(["id", "practice", "guild_id", "created_at", "created_by", "updated_at", "updated_by", "by_user", "at", "round_id", "g_round_id", "union_round_id", "people_snap"]);
-    const val = (v, k) => (k === "growth" || k === "growth_rule") && v && typeof v === "object" ? ruleText(v) : v == null || v === "" ? "∅" : Array.isArray(v)
+    const val = (v, k) => (k === "growth" || k === "growth_rule") && v && typeof v === "object" ? ruleText(v) : k === "weight" && v != null ? wpct(v) : v == null || v === "" ? "∅" : Array.isArray(v)
       ? (v.length && typeof v[0] === "object" ? `${v.length}건` : v.join(", ") || "∅")
       : typeof v === "object" ? JSON.stringify(v) : String(v);
     const LBL = { grp: "길드", name: "이름", user_id: "디스코드 id", role: "권한", scope: "목록", weight: "가중치", fee: "세비", share: "몫", fee_total: "세비 합", pool: "세비 뒤 나눌 돈", short: "모자란 돈", memo: "메모", note: "메모",
@@ -228,12 +245,12 @@
     if (!g || !g.mode || g.mode === "none") return "없음";
     const st = g.steps || [];
     const pw = g.basis === "power";
-    return `${pw ? "전투력" : "성장률"} · ${g.mode === "pct" ? "구간" : "등수"} — ` + st.map((s, i) => (i === st.length - 1 ? `나머지 ×${num(s.w)}`
-      : g.mode === "pct" ? (pw ? `전투력 ${won(s.lt)} 미만 ×${num(s.w)}` : `성장률 ${num(s.lt)}% 미만 ×${num(s.w)}`) : `${s.to}등까지 ×${num(s.w)}`)).join(" · ");
+    return `${pw ? "전투력" : "성장률"} · ${g.mode === "pct" ? "구간" : "등수"} — ` + st.map((s, i) => (i === st.length - 1 ? `나머지 ${wpct(s.w)}`
+      : g.mode === "pct" ? (pw ? `전투력 ${won(s.lt)} 미만 ${wpct(s.w)}` : `성장률 ${num(s.lt)}% 미만 ${wpct(s.w)}`) : `${s.to}등까지 ${wpct(s.w)}`)).join(" · ");
   }
   // 규칙 칸: el 안에서만 다시 그림. save(rule) = 저장 함수
   function mountGrowth(el, rule, editable, save, note) {
-    const tail = `성장률: 기록이 하나뿐이거나 없으면 가중치 1 (비교 불가) · 전투력: 기록이 없으면 가중치 1 (기록 없음) · 골든멤버 가중치를 넣은 사람은 그 값이 먼저${note ? ` · ${note}` : ""}`;
+    const tail = `가중치 = 점수에 곱하는 % (100% = 보통, 구간 합이 100%일 필요 없음) · 성장률: 기록이 하나뿐이거나 없으면 100% (비교 불가) · 전투력: 기록이 없으면 100% (기록 없음) · 골든멤버 가중치를 넣은 사람은 그 값이 먼저${note ? ` · ${note}` : ""}`;
     if (!editable) {
       el.innerHTML = `<div class="card"><h2>📈 가중치 규칙 (성장도)</h2><p>${esc(ruleText(rule))}</p><p class="muted small">${esc(tail)}</p></div>`;
       return;
@@ -241,7 +258,7 @@
     const key = (m) => (m === "pct" ? "lt" : "to");
     const blank = () => [{ lim: "", w: "" }, { lim: "", w: "" }];
     const st = { mode: (rule && rule.mode) || "none", basis: (rule && rule.basis) || "growth",
-                 rows: ((rule && rule.steps) || []).map((s) => ({ lim: s.lt ?? s.to ?? "", w: s.w ?? "" })) };
+                 rows: ((rule && rule.steps) || []).map((s) => ({ lim: s.lt ?? s.to ?? "", w: toPct(s.w) })) };   // w = 화면 %
     const draw = (msg) => {
       const last = st.rows.length - 1;
       const pw = st.basis === "power";
@@ -251,18 +268,19 @@
           <span class="muted small">${pw ? "회차 끝까지 가장 최근 기록의 현재 전투력 (지고 있을 때 — 지금 센 사람 위주)" : "(현재 전투력 − 이전 전투력) ÷ 이전 전투력 (이전 = 회차 시작 직전 기록)"}</span></div>
         <div class="row"><b>방식</b> ${[["none", "없음"], ["pct", "구간"], ["rank", "등수"]].map(([m, t]) =>
           `<label class="chk"><input type="radio" name="gw-mode" value="${m}" ${st.mode === m ? "checked" : ""}> ${t}</label>`).join("")}</div>
-        ${st.mode === "none" ? `<p class="muted small">모두 가중치 1 (골든멤버는 그 값)</p>` : st.rows.map((r, i) => `<div class="row">${i === last
+        ${st.mode === "none" ? `<p class="muted small">모두 가중치 100% (골든멤버는 그 값)</p>` : st.rows.map((r, i) => `<div class="row">${i === last
             ? `<span>나머지</span>`
             : st.mode === "pct"
               ? (pw ? `<span>전투력</span> <input class="gw-lim" data-i="${i}" type="number" min="0" step="1" value="${esc(r.lim)}" style="width:9em"> <span>미만</span>`
                     : `<span>성장률</span> <input class="gw-lim" data-i="${i}" type="number" step="any" value="${esc(r.lim)}" style="width:6em"> <span>% 미만</span>`)
               : `<input class="gw-lim" data-i="${i}" type="number" min="1" step="1" value="${esc(r.lim)}" style="width:5em"> <span>등까지</span>`}
-            → 가중치 <input class="gw-w" data-i="${i}" type="number" min="0" max="100" step="any" value="${esc(r.w)}" style="width:6em">
+            → 가중치 <input class="gw-w wpi" data-i="${i}" data-blank="" type="number" min="0" max="10000" step="1" value="${esc(r.w)}" style="width:6em">% ${WP(r.w, "")}
             ${i === last ? "" : `<button class="gw-del" data-i="${i}">−</button>`}</div>`).join("")}
         ${st.mode === "none" ? "" : `<p><button id="gw-add">+ 구간</button> <span class="muted small">${st.mode === "pct" ? `위에서부터 ${pw ? "전투력" : "성장률"}이 작은 구간` : `위에서부터 1등 쪽 (${pw ? "전투력" : "성장률"} 높은 순)`}</span></p>`}
         <p class="row"><button id="gw-save" class="primary">규칙 저장</button><span class="muted small">${esc(msg || "")}</span></p>
         <p class="muted small">${esc(tail)}</p></div>`;
       const all = (s) => [...el.querySelectorAll(s)];
+      livePct(el);
       const sync = () => {
         all(".gw-lim").forEach((x) => (st.rows[x.dataset.i].lim = x.value));
         all(".gw-w").forEach((x) => (st.rows[x.dataset.i].w = x.value));
@@ -279,7 +297,7 @@
         if (st.mode !== "none" && st.rows.some((r, i) => String(r.w) === "" || (i < n - 1 && String(r.lim) === "")))
           return window.BELLA_WEB.toast("빈 칸을 채우세요 — 숫자는 직접 넣어요", true);
         await save(st.mode === "none" ? { mode: "none" }
-          : { basis: st.basis, mode: st.mode, steps: st.rows.map((r, i) => ({ [key(st.mode)]: i === n - 1 ? null : Number(r.lim), w: Number(r.w) })) });
+          : { basis: st.basis, mode: st.mode, steps: st.rows.map((r, i) => ({ [key(st.mode)]: i === n - 1 ? null : Number(r.lim), w: fromPct(r.w) })) });
       };
     };
     draw();
@@ -292,8 +310,8 @@
         ${opt.grp ? `<td>${esc(x.grp || "")}</td>` : ""}
         <td>${x.prev == null ? "" : won(x.prev)}</td><td>${x.cur == null ? "" : won(x.cur)}</td>
         <td>${x.src === "nodata" ? "기록 없음" : x.src || x.prev != null || x.cur != null ? pctOf(x.rate) : ""}</td>
-        <td>×${num(x.weight)}${SRC[x.src] ? ` <span class="muted small">(${SRC[x.src]})</span>` : ""}</td>
-        <td>${x.raw == null ? `<b>${num(x.score)}</b>` : `${num(x.raw)} × ${num(x.weight)} = <b>${num(x.score)}</b>`}</td>
+        <td>${esc(wpct(x.weight))}${SRC[x.src] ? ` <span class="muted small">(${SRC[x.src]})</span>` : ""}</td>
+        <td>${x.raw == null ? `<b>${num(x.score)}</b>` : `${num(x.raw)} × ${esc(wpct(x.weight).replace(" (몫 없음)", ""))} = <b>${num(x.score)}</b>`}</td>
         ${opt.amount ? `<td>${x.fee != null ? `${won(x.fee)} + ${won(x.share)} = ` : ""}<b>${won(x.amount)}</b></td>` : opt.fee ? `<td>${Number(x.fee) ? won(x.fee) : ""}</td>` : ""}</tr>`).join("")}</table>`;
   }
 
