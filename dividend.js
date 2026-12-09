@@ -514,7 +514,18 @@
   // 연합장부 = 같이 번 수입과 길드별로 나눠 가는 것만 (사용자 결정 12/09). 가중치 · 골든멤버 없음.
   // 순서: [기간] [수입 항목 · 금액] → [나누는 방식] → [길드별 몫]. 순번 칸은 주간 순번일 때만, 기타누락자는 공동분배일 때만,
   // 연합 점수 항목은 출석으로 나누는 방식(연합 출석률 · 공동분배)일 때만 보여요. 처음 금액을 넣을 때 초안이 저절로 생김.
+  // 연합장부 줄 맞춤 (12/10 사용자: 라벨 한 열 · 같은 너비 · 같은 굵기, 입력칸은 그 옆 한 줄)
+  function formCss() {
+    if (document.getElementById("dv-form-css")) return;
+    const st = document.createElement("style");
+    st.id = "dv-form-css";
+    st.textContent = ".dv-f{display:grid;grid-template-columns:8.5em minmax(0,1fr);column-gap:12px;align-items:center;margin:8px 0;max-width:980px}"
+      + ".dv-f>.dv-l{font-weight:700}.dv-f>.dv-c{display:flex;flex-wrap:wrap;gap:8px;align-items:center}"
+      + ".dv-f>.dv-c>label{display:inline-flex;gap:6px;align-items:center}";
+    document.head.appendChild(st);
+  }
   async function unionView(box, rpc, again) {
+    formCss();
     const [u, rounds] = await Promise.all([rpc("div_union_get"), rpc("div_round_list")]);
     const rid = ui.rid || (rounds.find((x) => x.status === "draft" && !x.practice) || {}).id || null;
     const d = rid ? await rpc("div_round_get", { rid }) : null;
@@ -534,8 +545,8 @@
       box.innerHTML = `${r && r.practice && ed ? guide(draft ? (d.income.length ? 4 : 3) : 5) : ""}
       <div class="card"><h2>🤝 연합장부 · ${r ? `${r.practice ? "연습 차수" : `${esc(r.no || "")} · ${draft ? "이번 분배" : "지난 차수"}`} · ${STATUS[r.status]}` : "이번 분배"}${PR(r && r.practice)}${ed ? "" : ` <span class="muted small">(보기만 — 고치는 건 수퍼바이저)</span>`}</h2>
         ${ui.rid ? `<p><button id="dv-back">← 이번 분배로</button></p>` : ""}
-        <div class="row">${periodInputs(f, draft)}</div>
-        <div class="row"><b>메모</b> <input id="dp-note" value="${esc(f.note)}" maxlength="200" style="width:20em" ${draft ? "" : "disabled"}></div>
+        <div class="dv-f"><span class="dv-l">기간</span><div class="dv-c">${periodInputs(f, draft)}</div></div>
+        <div class="dv-f"><span class="dv-l">메모</span><div class="dv-c"><input id="dp-note" value="${esc(f.note)}" maxlength="200" style="width:100%;max-width:520px" ${draft ? "" : "disabled"}></div></div>
         <h3>수입 항목 · 금액</h3>
         <table style="table-layout:fixed;width:100%;max-width:980px"><colgroup><col style="width:22%"><col style="width:16%"><col style="width:22%"><col><col style="width:48px"></colgroup>
           <tr><th>항목</th><th>금액</th><th>보스</th><th>메모</th><th></th></tr>
@@ -546,19 +557,19 @@
             <td><select id="di-boss" style="width:100%"><option value="">(없음)</option>${u.bosses.map((b) => `<option value="${esc(b.name)}">${esc(b.label)}</option>`).join("")}</select></td>
             <td><input id="di-memo" maxlength="200" style="width:100%"></td><td><button id="di-add" class="primary">+</button></td></tr>` : ""}
         </table>
-        <p>분배 대상 합: <b>${won(d ? d.net : 0)}</b></p>
+        <div class="dv-f"><span class="dv-l">분배 대상 합</span><div class="dv-c"><b>${won(d ? d.net : 0)}</b></div></div>
         <h3>나누는 방식</h3>
-        <div class="row"><b>분배 방식</b> <select id="dp-method" ${draft ? "" : "disabled"}>${Object.entries(METHOD).map(([k, t]) => `<option value="${k}" ${f.method === k ? "selected" : ""}>${t}</option>`).join("")}</select>
-          <span class="muted small">${esc(METHOD_HELP[f.method])}</span></div>
-        ${f.method === "rotation" ? `<div class="row"><b>받는 길드</b> <select id="dp-target" ${draft ? "" : "disabled"}>${r ? "" : `<option value="">순번상 다음 길드</option>`}${grps.map((g) => `<option ${f.target_grp === g ? "selected" : ""}>${esc(g)}</option>`).join("")}${gone(f.target_grp) ? `<option value="${esc(f.target_grp)}" selected>${esc(f.target_grp)} (길드원 없음)</option>` : ""}</select>
+        <div class="dv-f"><span class="dv-l">분배 방식</span><div class="dv-c"><select id="dp-method" ${draft ? "" : "disabled"}>${Object.entries(METHOD).map(([k, t]) => `<option value="${k}" ${f.method === k ? "selected" : ""}>${t}</option>`).join("")}</select>
+          <span class="muted small">${esc(METHOD_HELP[f.method])}</span></div></div>
+        ${f.method === "rotation" ? `<div class="dv-f"><span class="dv-l">받는 길드</span><div class="dv-c"><select id="dp-target" ${draft ? "" : "disabled"}>${r ? "" : `<option value="">순번상 다음 길드</option>`}${grps.map((g) => `<option ${f.target_grp === g ? "selected" : ""}>${esc(g)}</option>`).join("")}${gone(f.target_grp) ? `<option value="${esc(f.target_grp)}" selected>${esc(f.target_grp)} (길드원 없음)</option>` : ""}</select>
           ${d ? `<span class="muted small">순번상 다음: ${d.next_turn ? gname(d.next_turn) : "순번 없음"} — 건너뛰려면 다른 길드를 고르세요</span>` : ""}
-          ${gone(f.target_grp) ? `<p style="color:#b91c1c"><b>받는 길드 ${esc(f.target_grp)}에 길드원이 없어요 — 순번 · 연합 길드 설정을 고쳐 주세요</b></p>` : ""}</div>` : ""}
+          </div></div>${gone(f.target_grp) ? `<p style="color:#b91c1c"><b>받는 길드 ${esc(f.target_grp)}에 길드원이 없어요 — 순번 · 연합 길드 설정을 고쳐 주세요</b></p>` : ""}` : ""}
         ${f.method === "manual" ? (() => {   // 수동분배: 연합 구성 길드 수만큼 칸, 마지막 칸 = 남은 금액 자동
           const L = (d && d.ugrps) || (u.union_grps.length ? u.union_grps : grps), sp = (r && r.split) || ui.split || {};
           const used = L.slice(0, -1).reduce((a, g) => a + (Number(sp[g]) || 0), 0), net = d ? Number(d.net) || 0 : 0, rest = net - used;
           return `<div>${L.map((g, i) => i < L.length - 1
-            ? `<div class="row"><b>${gname(g)}</b> <input type="number" min="0" step="1" class="dp-split" data-g="${esc(g)}" value="${sp[g] != null ? esc(sp[g]) : ""}" style="width:9em" ${draft ? "" : "disabled"}></div>`
-            : `<div class="row"><b>${gname(g)}</b> ${won(Math.max(rest, 0))} <span class="muted small">(남은 금액 자동)</span></div>`).join("")}
+            ? `<div class="dv-f"><span class="dv-l">${gname(g)}</span><div class="dv-c"><input type="number" min="0" step="1" class="dp-split" data-g="${esc(g)}" value="${sp[g] != null ? esc(sp[g]) : ""}" style="width:12em" ${draft ? "" : "disabled"}></div></div>`
+            : `<div class="dv-f"><span class="dv-l">${gname(g)}</span><div class="dv-c">${won(Math.max(rest, 0))} <span class="muted small">(남은 금액 자동)</span></div></div>`).join("")}
             ${rest < 0 ? `<p style="color:#b91c1c"><b>넣은 금액 합이 분배 대상 합보다 ${won(-rest)} 많아요 — 확정할 수 없어요.</b></p>` : ""}</div>`;
         })() : ""}
       </div>
