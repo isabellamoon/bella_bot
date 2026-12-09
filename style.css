@@ -265,3 +265,10 @@ tr.sortable-ghost { opacity: .4; }
 .srv-dates { display: flex; gap: 4px; align-items: center; }
 .srv-dates input { flex: 1; min-width: 0; }
 @media (max-width: 760px) { .srv-tbl { table-layout: auto; min-width: 600px; } }
+
+/* 시즌 서버 넣기 한 줄 (12/10): 서버 고르기 · 이전 날짜(작게) · 확정 · 넣기 */
+.u-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.u-row > select.u-srv { width: 12em; }
+.u-row > input.u-since { width: 14em; flex: 0 0 auto; }
+.u-row > label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.u-row > label > input[type=checkbox] { width: auto; margin: 0; }

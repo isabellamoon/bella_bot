@@ -583,12 +583,12 @@
       ${servers.length ? "" : `<p class="muted small">⚠️ 서버 표가 비어 있어요. 봇 주인 · 마스터가 '디스코드 서버' 탭의 서버 표에 공지 「서버 현황 안내」의 서버를 넣으면 고를 수 있어요.</p>`}
       <div class="table-wrap"><table><thead><tr><th>길드</th><th>서버 기록</th><th>시즌 서버 넣기 (꼬리표 · 이전 날짜)</th></tr></thead><tbody>
         ${grps.map((g) => `<tr data-grp="${esc(g)}"><td><b>${esc(g)}</b></td><td>${hist(g)}</td>
-          <td><div class="row"><select class="u-srv">${srvOpts("")}</select>
+          <td><div class="u-row"><select class="u-srv">${srvOpts("")}</select>
             <input type="datetime-local" class="u-since" title="이 서버에 있기 시작한 시각. 비우면 지금, 앞날로 미리 넣어도 돼요">
             ${state.botOwner ? `<label class="small"><input type="checkbox" class="u-conf"> 확정</label>` : ""}
             <button class="primary u-save">넣기</button></div></td></tr>`).join("") || `<tr><td colspan="3" class="muted">분배의 연합 길드 구성(수퍼바이저가 정함)에 길드가 아직 없어요.</td></tr>`}
       </tbody></table></div>
-      <p><b>이 연합은 서버 ${srvList.length}개</b>${undecided.length ? ` · 서버 미정: ${undecided.map(esc).join(" · ")}` : ""}</p>
+      <p><b>연합이 배치된 서버는 총 ${srvList.length}개입니다.</b>${undecided.length ? ` · 서버 미정: ${undecided.map(esc).join(" · ")}` : ""}</p>
       ${Object.entries(byGroup).map(([grp, svs]) => `<div class="small">서버 그룹 <b>${esc(grp)}</b>: ${svs.map((sv) => `${esc(sv)} (${bySrv[sv].grps.map(esc).join(" · ")})`).join(" / ")}
         ${svs.length > 1 ? `<span class="muted"> — 인터보스를 같이 봐요</span>` : ""}</div>`).join("")}
       ${CT ? CT.html(ctx) : ""}`;
