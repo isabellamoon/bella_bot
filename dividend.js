@@ -537,13 +537,14 @@
         <div class="row">${periodInputs(f, draft)}</div>
         <div class="row"><b>메모</b> <input id="dp-note" value="${esc(f.note)}" maxlength="200" style="width:20em" ${draft ? "" : "disabled"}></div>
         <h3>수입 항목 · 금액</h3>
-        <table><tr><th>항목</th><th>금액</th><th>보스</th><th>메모</th><th></th></tr>
+        <table style="table-layout:fixed;width:100%;max-width:980px"><colgroup><col style="width:22%"><col style="width:16%"><col style="width:22%"><col><col style="width:48px"></colgroup>
+          <tr><th>항목</th><th>금액</th><th>보스</th><th>메모</th><th></th></tr>
           ${(d ? d.income : []).map((i) => `<tr class="${i.on ? "" : "muted"}"><td>${esc(i.kind)}${i.on ? "" : " (연합장부 제외)"}</td><td>${won(i.amount)}</td><td>${esc((i.boss || "").replace(/^전투:/, "⚔️ "))}</td><td>${esc(i.memo)}</td>
             <td>${draft ? `<button data-idel="${i.id}">−</button>` : ""}</td></tr>`).join("")}
-          ${draft ? `<tr class="ed-only"><td><select id="di-kind">${u.kinds.map((k) => `<option>${esc(k.name)}</option>`).join("")}</select></td>
-            <td><input id="di-amt" type="number" min="0" step="1" style="width:9em" placeholder="금액"></td>
-            <td><select id="di-boss"><option value="">(없음)</option>${u.bosses.map((b) => `<option value="${esc(b.name)}">${esc(b.label)}</option>`).join("")}</select></td>
-            <td><input id="di-memo" maxlength="200"></td><td><button id="di-add" class="primary">+</button></td></tr>` : ""}
+          ${draft ? `<tr class="ed-only"><td><select id="di-kind" style="width:100%">${u.kinds.map((k) => `<option>${esc(k.name)}</option>`).join("")}</select></td>
+            <td><input id="di-amt" type="number" min="0" step="1" style="width:100%" placeholder="금액"></td>
+            <td><select id="di-boss" style="width:100%"><option value="">(없음)</option>${u.bosses.map((b) => `<option value="${esc(b.name)}">${esc(b.label)}</option>`).join("")}</select></td>
+            <td><input id="di-memo" maxlength="200" style="width:100%"></td><td><button id="di-add" class="primary">+</button></td></tr>` : ""}
         </table>
         <p>분배 대상 합: <b>${won(d ? d.net : 0)}</b></p>
         <h3>나누는 방식</h3>
