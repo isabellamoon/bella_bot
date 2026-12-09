@@ -167,25 +167,29 @@
 
   // ---------- 권한 (봇 주인 · 마스터 → 수퍼바이저 → 매니저 → 운영진) ----------
   async function rolesView(box, rpc, again, me) {
+    formCss();
     const d = await rpc("div_roles_get");
     const mgrOf = me.manager_of || [];
     const list = (role, grp) => d.roles.filter((x) => x.role === role && (grp == null || x.grp === grp));
     const who = (x) => `<span class="chk">${esc(x.name)} <button data-del="${esc(x.user_id)}" data-role="${x.role}" data-grp="${esc(x.grp)}">−</button></span>`;
     const pick = (id, grp) => `<select id="${id}">${d.members.filter((m) => grp == null || m.grp === grp)
       .map((m) => `<option value="${esc(m.user_id)}">${esc(m.name)}${m.grp ? ` (${esc(m.grp)})` : ""}</option>`).join("")}</select>`;
+    // 칸 틀 (12/10 사용자): 모든 카드가 같은 열 — 길드 · 지정된 사람 · 고르기 · 버튼. 칸 이름은 칸 위
+    const none = `<span class="muted small">없음</span>`;
+    const head = (who2) => `<div class="dv-h">길드</div><div class="dv-h">${who2}</div><div class="dv-h">길드원</div><div class="dv-h"></div>`;
+    const line = (label, people, pk, btn) => `<div><b>${label}</b></div><div class="dv-p">${people || none}</div><div>${pk || ""}</div><div>${btn || ""}</div>`;
     let h = "";
     if (me.sup) {
       h += `<div class="card"><h2>수퍼바이저 <span class="muted small">(연합 길드 구성 · 연합장부 · 매니저 지정)</span></h2>
-        <div class="members">${list("supervisor").map(who).join("") || `<span class="muted small">없음</span>`}</div>
-        ${me.top ? `<div class="row">${pick("rs-user")}<button id="rs-add">+ 수퍼바이저</button></div>` : `<p class="muted small">수퍼바이저 지정은 봇 주인 · 마스터만</p>`}</div>
+        <div class="dv-rl">${head("수퍼바이저")}${line("연합", list("supervisor").map(who).join(""), me.top ? pick("rs-user") : "", me.top ? `<button id="rs-add">+ 수퍼바이저</button>` : "")}</div>
+        ${me.top ? "" : `<p class="muted small">수퍼바이저 지정은 봇 주인 · 마스터만</p>`}</div>
       <div class="card"><h2>길드별 매니저 <span class="muted small">(그 길드 운영진 지정)</span></h2>
-        ${d.grps.map((g) => `<div class="row"><b>${esc(g)}</b> ${list("manager", g).map(who).join("") || `<span class="muted small">없음</span>`}
-          ${pick(`rm-user-${esc(g)}`, g)}<button data-madd="${esc(g)}">+ 매니저</button></div>`).join("")}</div>`;
+        <div class="dv-rl">${head("매니저")}${d.grps.map((g) => line(esc(g), list("manager", g).map(who).join(""), pick(`rm-user-${esc(g)}`, g), `<button data-madd="${esc(g)}">+ 매니저</button>`)).join("")}</div></div>`;
     }
     const og = me.sup ? d.grps : mgrOf;
     h += `<div class="card"><h2>길드 운영진 <span class="muted small">(길드장부 쓰기 · 투표, 매니저도 운영진으로 침)</span></h2>
-      ${og.map((g) => `<div class="row"><b>${esc(g)}</b> ${list("officer", g).map(who).join("") || `<span class="muted small">없음</span>`}
-        ${mgrOf.includes(g) ? `${pick(`ro-user-${esc(g)}`, g)}<button data-oadd="${esc(g)}">+ 운영진</button>` : ""}</div>`).join("")}
+      <div class="dv-rl">${head("운영진")}${og.map((g) => line(esc(g), list("officer", g).map(who).join(""),
+        mgrOf.includes(g) ? pick(`ro-user-${esc(g)}`, g) : "", mgrOf.includes(g) ? `<button data-oadd="${esc(g)}">+ 운영진</button>` : "")).join("")}</div>
       ${me.sup && !mgrOf.length ? `<p class="muted small">운영진 지정은 그 길드 매니저만 해요.</p>` : ""}</div>`;
     box.innerHTML = h;
     const set = async (role, gp, uid, on) => { await rpc("div_role_set", { role_: role, gp, uid, on_: on }); again(); };
@@ -352,7 +356,8 @@
     const opt = (g, k) => `<option value="">자동${!g["pick_" + k] && g[k] ? ` (${esc(bat(g[k], g[k + "_n"]))})` : ""}</option>`
       + (g.list || []).map((x) => `<option value="${esc(x.start)}" ${same(g["pick_" + k], x.start) ? "selected" : ""}>${esc(bat(x.start, x.n))}</option>`).join("");
     const multi = !!ui.gdays.by;
-    return L.map((g, i) => `<div class="row" data-gd="${i}">${multi && g.grp ? `<b>${esc(g.grp)}</b> ` : ""}이전 <select data-k="prev">${opt(g, "prev")}</select> 현재 <select data-k="cur">${opt(g, "cur")}</select></div>`).join("")
+    return L.map((g, i) => `<div class="dv-r" data-gd="${i}"><span class="dv-l">${multi && g.grp ? esc(g.grp) : "성장률 비교"}</span>
+      <div class="dv-pc"><span>이전</span><select data-k="prev">${opt(g, "prev")}</select><span>현재</span><select data-k="cur">${opt(g, "cur")}</select></div></div>`).join("")
       + `<p class="muted small">날짜 · 시각 = 한 번에 올린 성장도 기록의 첫 시각 (6시간 안에 이어 올린 것까지 같이) · 사람마다 자기 길드 기록 중 그때 올린 마지막 값 · 건수 = ${multi ? "그 길드" : "이 길드"} 기록 수 · 이 차수에만 저장 · 확정하면 고정</p>`;
   }
   function bindDays(el) {
@@ -378,12 +383,17 @@
   }
   // 규칙 칸 = 투력 가중치(왼쪽) + 출석 가중치(오른쪽). el 안에서만 다시 그림. save(rule) = 저장 함수
   function mountGrowth(el, rule, editable, save, note) {
+    formCss();
     const tail = `최종 가중치 = 투력 헤더 × 투력 상세 + 출석 헤더 × 출석 상세 (예: 50% × 100% + 50% × 40% = 70%) · 가중치 = 점수에 곱하는 % (100% = 보통, 헤더 · 구간 합이 100%일 필요 없음) · 성장률 비교: ${daysText(false)} (자동 = 차수 시작 전 · 끝 전에 마지막으로 올린 기록 · 날짜를 고르면 그때 올린 기록) · 성장률: 이전 · 현재 중 한쪽 기록이 없으면 투력 상세 100% (비교 불가) · 전투력: 현재 기록이 없으면 100% (기록 없음) · 출석률 = 이 차수 점수 항목 출석 점수의 순위 백분위 (1등 쪽이 상위) · 골든멤버 가중치를 넣은 사람은 그 값이 최종${note ? ` · ${note}` : ""}`;
     const pv = `<button class="gw-pv" type="button">미리보기</button>`;
     if (!editable) {
       el.innerHTML = `<div class="card"><h2>📈 가중치 규칙</h2><div class="row" style="align-items:flex-start">
-        <div style="flex:1 1 48%;min-width:220px"><h3>투력 가중치 ${esc(wpct(head(rule, "pw")))}</h3><p>${esc(powerText(rule))}</p>${dayPicker(false)}</div>
-        <div style="flex:1 1 48%;min-width:220px"><h3>출석 가중치 ${esc(wpct(head(rule, "aw")))} ${pv}</h3><p>${esc(attText(rule && rule.att))}</p></div></div>
+        <div style="flex:1 1 48%;min-width:220px"><h3>투력 가중치</h3>
+          <div class="dv-r"><span class="dv-l">헤더 %</span><div class="dv-c">${esc(wpct(head(rule, "pw")))}</div></div>
+          <div class="dv-r"><span class="dv-l">구간</span><div class="dv-c">${esc(powerText(rule))}</div></div>${dayPicker(false)}</div>
+        <div style="flex:1 1 48%;min-width:220px"><h3>출석 가중치 ${pv}</h3>
+          <div class="dv-r"><span class="dv-l">헤더 %</span><div class="dv-c">${esc(wpct(head(rule, "aw")))}</div></div>
+          <div class="dv-r"><span class="dv-l">구간</span><div class="dv-c">${esc(attText(rule && rule.att))}</div></div></div></div>
         <p class="muted small">${esc(tail)}</p></div>`;
       el.querySelectorAll(".gw-pv").forEach((b) => (b.onclick = showScore));
       return;
@@ -401,32 +411,37 @@
       el.innerHTML = `<div class="card"><h2>📈 가중치 규칙</h2>
         <div class="row" style="align-items:flex-start;gap:12px">
         <div style="flex:1 1 48%;min-width:260px;border:1px solid rgba(127,127,127,.3);border-radius:8px;padding:8px">
-          <h3>투력 가중치 <input id="gw-pw" class="wpi" data-blank="" type="number" min="0" max="10000" step="1" value="${esc(st.pw)}" style="width:5em">% ${WP(st.pw, "")}</h3>
-          <div class="row"><b>기준</b> ${[["growth", "성장률"], ["power", "전투력"]].map(([m, t]) =>
-            `<label class="chk"><input type="radio" name="gw-basis" value="${m}" ${st.basis === m ? "checked" : ""} ${st.mode === "none" ? "disabled" : ""}> ${t}</label>`).join("")}</div>
-          <p class="muted small">${esc(pw ? `현재 전투력 (${daysText(true)})` : `(현재 전투력 − 이전 전투력) ÷ 이전 전투력 (${daysText(false)})`)}</p>
+          <h3>투력 가중치</h3>
+          <div class="dv-r"><span class="dv-l">헤더 %</span><div class="dv-c"><input id="gw-pw" class="wpi" data-blank="" type="number" min="0" max="10000" step="1" value="${esc(st.pw)}" style="width:5em">% ${WP(st.pw, "")}</div></div>
+          <div class="dv-r"><span class="dv-l">기준</span><div class="dv-c">${[["growth", "성장률"], ["power", "전투력"]].map(([m, t]) =>
+            `<label><input type="radio" name="gw-basis" value="${m}" ${st.basis === m ? "checked" : ""} ${st.mode === "none" ? "disabled" : ""}> ${t}</label>`).join("")}</div></div>
+          <div class="dv-r"><span class="dv-l"></span><div class="dv-c muted small">${esc(pw ? `현재 전투력 (${daysText(true)})` : `(현재 전투력 − 이전 전투력) ÷ 이전 전투력 (${daysText(false)})`)}</div></div>
           ${dayPicker(true)}
-          <div class="row"><b>방식</b> ${[["none", "없음"], ["pct", "구간"], ["rank", "등수"]].map(([m, t]) =>
-            `<label class="chk"><input type="radio" name="gw-mode" value="${m}" ${st.mode === m ? "checked" : ""}> ${t}</label>`).join("")}</div>
-          ${st.mode === "none" ? `<p class="muted small">투력 상세 = 모두 100%</p>` : st.rows.map((r, i) => `<div class="row">${i === last
-              ? `<span>나머지</span>`
-              : st.mode === "pct"
-                ? (pw ? `<span>전투력</span> <input class="gw-lim" data-i="${i}" type="number" min="0" step="1" value="${esc(r.lim)}" style="width:9em"> <span>미만</span>`
-                      : `<span>성장률</span> <input class="gw-lim" data-i="${i}" type="number" step="any" value="${esc(r.lim)}" style="width:6em"> <span>% 미만</span>`)
-                : `<input class="gw-lim" data-i="${i}" type="number" min="1" step="1" value="${esc(r.lim)}" style="width:5em"> <span>등까지</span>`}
-              → <input class="gw-w wpi" data-i="${i}" data-blank="" type="number" min="0" max="10000" step="1" value="${esc(r.w)}" style="width:5em">% ${WP(r.w, "")}
-              ${i === last ? "" : `<button class="gw-del" data-i="${i}">−</button>`}</div>`).join("")}
+          <div class="dv-r"><span class="dv-l">방식</span><div class="dv-c">${[["none", "없음"], ["pct", "구간"], ["rank", "등수"]].map(([m, t]) =>
+            `<label><input type="radio" name="gw-mode" value="${m}" ${st.mode === m ? "checked" : ""}> ${t}</label>`).join("")}</div></div>
+          ${st.mode === "none" ? `<div class="dv-r"><span class="dv-l">구간</span><div class="dv-c muted small">투력 상세 = 모두 100%</div></div>` : `<div class="dv-s">${st.rows.map((r, i) => {
+              // 한 줄 = 6칸: 라벨 · 값 · 단위 · → · 가중치(% · 미리보기) · 빼기
+              const lim = i === last ? ["나머지", "", ""]
+                : st.mode === "pct"
+                  ? (pw ? ["전투력", `<input class="gw-lim" data-i="${i}" type="number" min="0" step="1" value="${esc(r.lim)}">`, "미만"]
+                        : ["성장률", `<input class="gw-lim" data-i="${i}" type="number" step="any" value="${esc(r.lim)}">`, "% 미만"])
+                  : ["", `<input class="gw-lim" data-i="${i}" type="number" min="1" step="1" value="${esc(r.lim)}">`, "등까지"];
+              return `<span class="dv-l">${lim[0]}</span><span>${lim[1]}</span><span>${lim[2]}</span><span>→</span>
+                <span class="dv-w"><input class="gw-w wpi" data-i="${i}" data-blank="" type="number" min="0" max="10000" step="1" value="${esc(r.w)}">% ${WP(r.w, "")}</span>
+                <span>${i === last ? "" : `<button class="gw-del" data-i="${i}">−</button>`}</span>`; }).join("")}</div>`}
           ${st.mode === "none" ? "" : `<p><button id="gw-add">+ 구간</button> <span class="muted small">${st.mode === "pct" ? `위에서부터 ${pw ? "전투력" : "성장률"}이 작은 구간` : `위에서부터 1등 쪽 (${pw ? "전투력" : "성장률"} 높은 순)`}</span></p>`}
         </div>
         <div style="flex:1 1 48%;min-width:260px;border:1px solid rgba(127,127,127,.3);border-radius:8px;padding:8px">
-          <h3>출석 가중치 <input id="gw-aw" class="wpi" data-blank="" type="number" min="0" max="10000" step="1" value="${esc(st.aw)}" style="width:5em">% ${WP(st.aw, "")} ${pv}</h3>
-          <p class="muted small">출석률 = 이 차수 점수 항목 출석 점수의 순위 백분위</p>
-          ${!st.att.length ? `<p class="muted small">출석 상세 = 모두 100%</p>` : st.att.map((r, i) => {
+          <h3>출석 가중치 ${pv}</h3>
+          <div class="dv-r"><span class="dv-l">헤더 %</span><div class="dv-c"><input id="gw-aw" class="wpi" data-blank="" type="number" min="0" max="10000" step="1" value="${esc(st.aw)}" style="width:5em">% ${WP(st.aw, "")}</div></div>
+          <div class="dv-r"><span class="dv-l">기준</span><div class="dv-c muted small">출석률 = 이 차수 점수 항목 출석 점수의 순위 백분위</div></div>
+          ${!st.att.length ? `<div class="dv-r"><span class="dv-l">구간</span><div class="dv-c muted small">출석 상세 = 모두 100%</div></div>` : `<div class="dv-s">${st.att.map((r, i) => {
               if (i !== alast) cum += Number(r.top) || 0;
-              return `<div class="row">${i === alast ? `<span>나머지</span>`
-                : `<span>${i === 0 ? "상위" : "차상위"}</span> <input class="ga-top" data-i="${i}" type="number" min="0" max="100" step="any" value="${esc(r.top)}" style="width:5em"><span>%</span> <span class="muted small">(누적 ${num(cum)}%)</span>`}
-                → <input class="ga-w wpi" data-i="${i}" data-blank="" type="number" min="0" max="10000" step="1" value="${esc(r.w)}" style="width:5em">% ${WP(r.w, "")}
-                ${i === alast ? "" : `<button class="ga-del" data-i="${i}">−</button>`}</div>`; }).join("")}
+              return `<span class="dv-l">${i === alast ? "나머지" : i === 0 ? "상위" : "차상위"}</span>
+                <span>${i === alast ? "" : `<input class="ga-top" data-i="${i}" type="number" min="0" max="100" step="any" value="${esc(r.top)}">`}</span>
+                <span>${i === alast ? "" : `% <span class="muted small">(누적 ${num(cum)}%)</span>`}</span><span>→</span>
+                <span class="dv-w"><input class="ga-w wpi" data-i="${i}" data-blank="" type="number" min="0" max="10000" step="1" value="${esc(r.w)}">% ${WP(r.w, "")}</span>
+                <span>${i === alast ? "" : `<button class="ga-del" data-i="${i}">−</button>`}</span>`; }).join("")}</div>`}
           <p><button id="ga-add">+ 구간</button>${st.att.length ? ` <button id="ga-clear">구간 모두 지우기</button>` : ""}</p>
         </div></div>
         <p class="row"><button id="gw-save" class="primary">규칙 저장</button><span class="muted small">${esc(msg || "")}</span></p>
@@ -497,10 +512,6 @@
     return { s: dayIso(d), e: dayIso(addDay(d, 7)) };
   }
 
-  function periodInputs(r, draft) {
-    return `<label>시작 <input type="date" id="dp-from" value="${isoDay(r.from_at)}" ${draft ? "" : "disabled"}></label>
-      <label>끝(포함) <input type="date" id="dp-to" value="${addDay(isoDay(r.to_at), -1)}" ${draft ? "" : "disabled"}></label>`;
-  }
   const readPeriod = (box) => {
     const f = box.querySelector("#dp-from").value, t = box.querySelector("#dp-to").value;
     if (!f || !t) throw new Error("기간을 고르세요");
@@ -528,7 +539,27 @@
       + ".dv-g>.dv-k2{grid-column:span 2}.dv-g>.dv-k3{grid-column:span 3}"
       + ".dv-g>.dv-v{padding:6px 2px}.dv-g>.dv-h{font-size:12px;color:var(--muted);padding-bottom:2px;border-bottom:1px solid var(--line)}"
       + ".dv-hr{border:0;border-top:1px solid var(--line);margin:18px 0 14px;max-width:980px}"
-      + ".dv-sum{font-weight:700}";
+      + ".dv-sum{font-weight:700}"
+      // 길드장부 · 권한 · 가중치 규칙도 같은 규칙 (12/10 사용자): 라벨 열 너비 하나(.dv-r · .dv-s 첫 열 6em), 체크박스는 같은 너비 칸 격자(.dv-cb)
+      + ".dv-cb{display:grid;grid-template-columns:repeat(auto-fill,minmax(11em,1fr));gap:6px 12px;max-width:980px}"
+      + ".dv-cb>label{display:flex;gap:6px;align-items:center;min-width:0}"
+      + ".dv-r{display:grid;grid-template-columns:6em minmax(0,1fr);gap:6px 10px;align-items:center;margin:6px 0}"
+      + ".dv-r>.dv-l{font-size:12px;color:var(--muted)}.dv-r>.dv-c{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;min-width:0}"
+      + ".dv-r>.dv-c>label{display:inline-flex;gap:6px;align-items:center}"
+      + ".dv-s{display:grid;grid-template-columns:6em minmax(3em,7em) auto auto minmax(0,1fr) auto;gap:6px 6px;align-items:center;margin:6px 0}"
+      + ".dv-s input{width:100%;box-sizing:border-box}.dv-s>.dv-l{font-size:12px;color:var(--muted)}"
+      + ".dv-s .dv-w{display:flex;gap:4px;align-items:center;min-width:0}.dv-s .dv-w>input{width:5em;flex:none}"
+      + ".dv-pc{display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);gap:6px;align-items:center;width:100%}.dv-pc select{width:100%;min-width:0}"
+      + ".dv-rl{display:grid;grid-template-columns:8em minmax(0,1fr) minmax(0,14em) auto;gap:8px 10px;align-items:center;max-width:980px}"
+      + ".dv-rl>.dv-h{font-size:12px;color:var(--muted);padding-bottom:2px;border-bottom:1px solid var(--line)}.dv-rl select{width:100%;min-width:0}"
+      + ".dv-rl>.dv-p{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0}"
+      + ".dv-dd{display:grid;grid-template-columns:minmax(0,10em) 5em minmax(0,8em) auto 40px;gap:6px 8px;align-items:center;max-width:620px}"
+      + ".dv-dd>input,.dv-dd>select{width:100%;box-sizing:border-box}.dv-dd>.dv-h{font-size:12px;color:var(--muted);border-bottom:1px solid var(--line)}"
+      // 모바일(760px 이하): 한 줄에 한 칸씩
+      + "@media (max-width:760px){.dv-g,.dv-rl,.dv-dd{grid-template-columns:minmax(0,1fr)}.dv-g>*,.dv-rl>*{grid-column:auto!important}"
+      + ".dv-g>.dv-h,.dv-rl>.dv-h,.dv-dd>.dv-h{display:none}.dv-r{grid-template-columns:minmax(0,1fr);gap:2px}"
+      + ".dv-s{grid-template-columns:4.5em minmax(3em,1fr) auto auto minmax(0,1fr) auto}"
+      + ".dv-cb{grid-template-columns:repeat(auto-fill,minmax(9em,1fr))}}";
     document.head.appendChild(st);
   }
   async function unionView(box, rpc, again) {
@@ -700,6 +731,7 @@
   // 맨 위 = 지금 분배: [기간 · 점수 항목] [연합에서 받은 몫 · 길드 자체 수입] [가중치 규칙] → 바로 아래 계산 결과.
   // 연합 확정으로 생긴 초안이 있으면 그것, 없으면 금액을 넣을 때 초안이 저절로 생김. 설정 · 골든멤버 · 운영비 · 지난 차수는 접어 둠.
   async function guildView(box, rpc, again, grp) {
+    formCss();
     const W = window.BELLA_WEB;
     const d = await rpc("div_guild_get", { gp: grp });
     const xid = ui.rid || (d.rounds.find((x) => x.status === "draft" && !x.practice) || {}).id || null;
@@ -713,13 +745,21 @@
       <div class="card"><h2>🏰 ${esc(grp)} 길드장부 · ${r ? `${r.practice ? "연습 차수" : `${esc(r.no || "")} · ${draft ? "이번 분배" : "지난 차수"}`} · ${STATUS[r.status]}${r.status === "voting" ? ` (${APPROVE[r.approve]})` : ""}` : "이번 분배"}${PR(r && r.practice)}
           <span class="muted small">(베타${ed ? "" : " · 보기만"})</span></h2>
         ${ui.rid ? `<p><button id="dv-back">← 이번 분배로</button></p>` : ""}
-        <div class="row">${periodInputs(f, draft)}</div>
+        <div class="dv-g">
+          <label class="dv-k"><span class="dv-n">시작</span><input type="date" id="dp-from" value="${isoDay(f.from_at)}" ${draft ? "" : "disabled"}></label>
+          <label class="dv-k"><span class="dv-n">끝(포함)</span><input type="date" id="dp-to" value="${addDay(isoDay(f.to_at), -1)}" ${draft ? "" : "disabled"}></label>
+        </div>
+        <hr class="dv-hr">
         <h3>점수 항목 <span class="muted small">(보스 · 전투 — 아무것도 안 고르면 기간 안 출석 전부)</span>${draft ? ` <button id="gb-pull" class="small ed-only" title="웹 ⭐ 평점에서 점수가 0이 아닌 보스 · 전투를 체크해요. 받아온 뒤에도 손으로 고칠 수 있어요">⭐ 평점에서 받아오기</button>` : ""}</h3>
-        <div class="members">${bosses.map((b) => `<label class="chk"><input type="checkbox" class="gb" value="${esc(b.name)}" ${sel.includes(b.name) ? "checked" : ""} ${draft ? "" : "disabled"}> ${esc(b.label)}</label>`).join("")}</div>
+        <div class="dv-cb">${bosses.map((b) => `<label><input type="checkbox" class="gb" value="${esc(b.name)}" ${sel.includes(b.name) ? "checked" : ""} ${draft ? "" : "disabled"}> ${esc(b.label)}</label>`).join("")}</div>
+        <hr class="dv-hr">
         <h3>항목 · 금액</h3>
-        <div class="row"><b>연합에서 받은 몫</b> ${won(r ? r.received : 0)} <span class="muted small">(연합장부 확정에서 정해짐)</span></div>
-        <div class="row"><b>길드 자체 수입</b> <input id="gr-extra" type="number" min="0" step="1" value="${esc(f.extra)}" placeholder="금액" style="width:9em" ${draft ? "" : "disabled"}></div>
-        <div class="row"><b>메모</b> <input id="gr-note" value="${esc(f.note)}" maxlength="200" style="width:20em" ${draft ? "" : "disabled"}></div>
+        <div class="dv-g">
+          <div class="dv-k"><span class="dv-n">연합에서 받은 금액</span><div class="dv-v"><b>${won(r ? r.received : 0)}</b></div></div>
+          <label class="dv-k"><span class="dv-n">길드 자체 수입</span><input id="gr-extra" type="number" min="0" step="1" value="${esc(f.extra)}" placeholder="금액" ${draft ? "" : "disabled"}></label>
+          <label class="dv-k dv-k2"><span class="dv-n">메모</span><input id="gr-note" value="${esc(f.note)}" maxlength="200" ${draft ? "" : "disabled"}></label>
+        </div>
+        <p class="muted small">연합에서 받은 금액은 연합장부 확정에서 정해져요.</p>
       </div>
       <div id="gw-box"></div>
       <div class="card"><h2>${draft ? "계산 결과 (미리 보기)" : "몫"}</h2>
@@ -740,19 +780,21 @@
       </div>
       ${r ? missingCard(gr.missing || [], gr.members || [], draft) : ""}
       ${fold("dv-gset", "⚙️ 길드장부 설정 (길드원 공개 · 최종 결정 · 공제)", `
-        <div class="row"><b>길드원 공개</b> ${d.can_open
+        <div class="dv-r"><span class="dv-l">길드원 공개</span><div class="dv-c">${d.can_open
           ? `<label class="chk"><input type="checkbox" id="dg-open" ${d.member_open ? "checked" : ""}> 켜면 ${esc(grp)} 길드원도 이 장부와 자기 몫을 봐요</label>`
           : `<span>${d.member_open ? "켬 — 길드원도 봐요" : "끔 — 매니저 · 운영진만 봐요"}</span>
-             <span class="muted small">(바꾸는 건 그 길드 매니저${d.open_by_officer ? " · 운영진" : ""})</span>`}</div>
-        ${d.is_manager ? `<div class="row"><b>공개 스위치</b> <label class="chk"><input type="checkbox" id="dg-open-off" ${d.open_by_officer ? "checked" : ""}>
-             운영진도 길드원 공개를 켜고 끌 수 있게</label> <span class="muted small">(끄면 매니저만)</span></div>` : ""}
-        <div class="row"><b>최종 결정</b> ${Object.entries(APPROVE).map(([k, t]) => `<label class="chk"><input type="radio" name="dg-ap" value="${k}" ${st.approve === k ? "checked" : ""}> ${t}</label>`).join("")}</div>
+             <span class="muted small">(바꾸는 건 그 길드 매니저${d.open_by_officer ? " · 운영진" : ""})</span>`}</div></div>
+        ${d.is_manager ? `<div class="dv-r"><span class="dv-l">공개 스위치</span><div class="dv-c"><label class="chk"><input type="checkbox" id="dg-open-off" ${d.open_by_officer ? "checked" : ""}>
+             운영진도 길드원 공개를 켜고 끌 수 있게</label> <span class="muted small">(끄면 매니저만)</span></div></div>` : ""}
+        <div class="dv-r"><span class="dv-l">최종 결정</span><div class="dv-c">${Object.entries(APPROVE).map(([k, t]) => `<label class="chk"><input type="radio" name="dg-ap" value="${k}" ${st.approve === k ? "checked" : ""}> ${t}</label>`).join("")}</div></div>
+        <hr class="dv-hr">
         <h3>공제 목록 <span class="muted small">(받은 몫 + 길드 수입에서 먼저 뗌)</span></h3>
-        ${st.deductions.map((x, i) => `<div class="row"><input class="dd-name" data-i="${i}" value="${esc(x.name)}" maxlength="20" placeholder="이름" style="width:8em">
+        ${st.deductions.length ? `<div class="dv-dd"><div class="dv-h">이름</div><div class="dv-h">방식</div><div class="dv-h">값</div><div class="dv-h">운영비</div><div class="dv-h"></div>
+          ${st.deductions.map((x, i) => `<input class="dd-name" data-i="${i}" value="${esc(x.name)}" maxlength="20" placeholder="이름">
             <select class="dd-mode" data-i="${i}"><option value="pct" ${x.mode === "pct" ? "selected" : ""}>%</option><option value="fixed" ${x.mode === "fixed" ? "selected" : ""}>정액</option></select>
-            <input class="dd-val" data-i="${i}" type="number" min="0" step="any" value="${esc(x.value)}" style="width:8em">
+            <input class="dd-val" data-i="${i}" type="number" min="0" step="any" value="${esc(x.value)}">
             <label class="chk"><input type="checkbox" class="dd-fund" data-i="${i}" ${x.to_fund ? "checked" : ""}> 운영비로 적립</label>
-            <button class="dd-del" data-i="${i}">−</button></div>`).join("") || `<p class="muted small">공제 없음</p>`}
+            <button class="dd-del" data-i="${i}">−</button>`).join("")}</div>` : `<p class="muted small">공제 없음</p>`}
         <p><button id="dd-add">+ 공제 항목</button></p>
         <label class="chk"><input type="checkbox" id="dg-rem" ${st.remainder_to_fund ? "checked" : ""}> 분배 후 남은 양을 운영비에 넣기</label>
         <p class="row"><button id="dg-save" class="primary">설정 저장</button><span class="muted small">${esc(msg || "")}</span></p>`)}

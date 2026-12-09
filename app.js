@@ -1644,26 +1644,37 @@
     const [servers, tgs] = await Promise.all([q(sb.rpc("web_game_servers")), q(sb.rpc("web_transfer_groups"))]);
     const byGroup = {}, offG = {};
     servers.forEach((x) => { (byGroup[x.server_group] ||= []).push(x.server); if (x.official_group) offG[x.server_group] = x.official_group; });
+    // 표 정리 (12/10 사용자 "알아보겠냐"): 열 = 서버 그룹 · 공식 서버 그룹 · 번호 · 서버 · 공식 이름, 넣는 칸도 같은 열 아래에. 그룹 사이 굵은 선
+    const rows = Object.entries(byGroup).flatMap(([g, l]) => l.map((sv, i) => {
+      const x = servers.find((y) => y.server === sv) || {};
+      return `<tr${i === 0 ? ' class="grp-first"' : ""}><td>${i === 0 ? `<b>${esc(g)}</b>` : ""}</td><td>${i === 0 ? esc(offG[g] || "") : ""}</td>
+        <td>${x.server_no == null ? "" : esc(x.server_no)}</td><td><b>${esc(sv)}</b></td><td>${esc(x.official_name || "")}</td><td></td></tr>`;
+    })).join("");
     box.innerHTML = `
       <div class="card">
-        <h2>서버 표</h2>
-        <p class="muted small">공지 「서버 현황 안내」의 서버를 넣어요. 꼬리표 = 인터에서 머리 위에 붙는 글자(포세1), 공식 이름 = 공지 이름(포세이돈1). 같은 꼬리표면 고쳐요.</p>
-        ${Object.entries(byGroup).map(([g, l]) => `<div class="small"><b>${esc(g)}</b>${offG[g] ? ` (${esc(offG[g])})` : ""}: ${l.map(esc).join(" · ")}</div>`).join("") || `<p class="muted small">아직 없어요.</p>`}
-        <div class="row" style="margin-top:8px"><input id="gs-srv" placeholder="꼬리표 (포세1)" maxlength="10">
-          <input id="gs-grp" placeholder="서버 그룹 꼬리표 (포세)" maxlength="8"><input id="gs-no" type="number" min="1" max="99" placeholder="번호">
-          <input id="gs-on" placeholder="공식 이름 (포세이돈1)" maxlength="12"><input id="gs-og" placeholder="공식 서버 그룹 (포세이돈)" maxlength="10">
-          <button class="primary" id="gs-add">넣기</button></div>
+        <h2>서버 표 <span class="muted small">(봇 주인 · 마스터)</span></h2>
+        <p class="muted small">공지 「서버 현황 안내」의 서버를 넣어요. 연합 설정의 시즌 서버 설정은 이 표에서 서버를 골라요.</p>
+        <p class="muted small"><b>서버 그룹</b> = 인터보스를 같이 보는 묶음 꼬리표(포세) · <b>서버</b> = 인터에서 머리 위에 붙는 꼬리표(포세1) · <b>공식 이름</b> = 공지 이름(포세이돈1). 같은 서버 꼬리표로 넣으면 고쳐요.</p>
+        <div class="table-wrap"><table class="srv-tbl"><colgroup><col style="width:16%"><col style="width:18%"><col style="width:10%"><col style="width:16%"><col><col style="width:72px"></colgroup>
+          <thead><tr><th>서버 그룹</th><th>공식 서버 그룹</th><th>번호</th><th>서버</th><th>공식 이름</th><th></th></tr></thead>
+          <tbody>${rows || `<tr><td colspan="6" class="muted">아직 없어요.</td></tr>`}</tbody>
+          <tfoot><tr><td><input id="gs-grp" placeholder="포세" maxlength="8"></td><td><input id="gs-og" placeholder="포세이돈" maxlength="10"></td>
+            <td><input id="gs-no" type="number" min="1" max="99" placeholder="1"></td><td><input id="gs-srv" placeholder="포세1" maxlength="10"></td>
+            <td><input id="gs-on" placeholder="포세이돈1" maxlength="12"></td><td><button class="primary" id="gs-add">넣기</button></td></tr></tfoot>
+        </table></div>
       </div>
       <div class="card">
-        <h2>이전 그룹</h2>
-        <p class="muted small">공지 「서버 이전 안내」의 이전 기간과 이전 그룹이에요. 확정하면 디엠 [확정]과 같은 값이 돼요 (나중에 한 것이 남아요).</p>
-        <div class="table-wrap"><table><thead><tr><th>이전 기간</th><th>이전 그룹</th><th>서버 그룹</th><th></th></tr></thead><tbody>
+        <h2>이전 그룹 <span class="muted small">(봇 주인 · 마스터)</span></h2>
+        <p class="muted small">공지 「서버 이전 안내」의 이전 기간과 이전 그룹이에요. 확정하면 디엠 [확정]과 같은 값이 돼요 (나중에 한 것이 남아요). 서버를 옮길 수 있는 곳을 보여 줄 때만 쓰고, 보스 기록에는 안 써요.</p>
+        <div class="table-wrap"><table class="srv-tbl"><colgroup><col style="width:30%"><col style="width:20%"><col><col style="width:150px"></colgroup>
+          <thead><tr><th>이전 기간</th><th>이전 그룹</th><th>공식 서버 그룹</th><th></th></tr></thead><tbody>
           ${tgs.map((t) => `<tr><td>${esc(t.starts_on)} ~ ${esc(t.ends_on)}</td><td><b>${esc(t.name)}</b></td><td>${esc(t.server_groups.split(",").join(" · "))}</td>
             <td>${t.confirmed ? `<span class="badge on">확정 ${esc(fmtDate(t.confirmed_at))}</span>` : `<button data-tgconf="${t.id}">확정</button>`}</td></tr>`).join("") || `<tr><td colspan="4" class="muted">아직 없어요.</td></tr>`}
-        </tbody></table></div>
-        <div class="row" style="margin-top:8px"><input id="tg-s" type="date"> ~ <input id="tg-e" type="date">
-          <input id="tg-n" placeholder="이전 그룹 (일반 A)" maxlength="30"><input id="tg-g" placeholder="공식 서버 그룹 (헤르메스, 포세이돈, 헤라)" style="flex:1">
-          <label class="small"><input type="checkbox" id="tg-c"> 확정</label><button class="primary" id="tg-add">넣기</button></div>
+          </tbody>
+          <tfoot><tr><td><div class="srv-dates"><input id="tg-s" type="date"><span>~</span><input id="tg-e" type="date"></div></td>
+            <td><input id="tg-n" placeholder="일반 A" maxlength="30"></td><td><input id="tg-g" placeholder="헤르메스, 포세이돈, 헤라"></td>
+            <td class="row"><label class="small"><input type="checkbox" id="tg-c"> 확정</label><button class="primary" id="tg-add">넣기</button></td></tr></tfoot>
+        </table></div>
       </div>`;
     $("#gs-add", box).onclick = async () => {
       await q(sb.rpc("web_game_server_save", { srv: $("#gs-srv", box).value, sgroup: $("#gs-grp", box).value, sno: +$("#gs-no", box).value || null,
