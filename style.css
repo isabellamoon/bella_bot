@@ -286,3 +286,4 @@ input[type=checkbox], input[type=radio] { min-width: 0; width: auto; }
 .u-past .u-rec { padding-left: 0; }
 .u-add { padding-left: 5em; margin-top: 6px; }
 @media (max-width: 760px) { .u-rec, .u-past, .u-add { padding-left: 0; } .u-now .u-name { display: block; } }
+.u-add .u-k { display: inline-flex; flex-direction: column; gap: 2px; }

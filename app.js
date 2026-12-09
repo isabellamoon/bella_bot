@@ -572,24 +572,27 @@
     const srvOpts = (cur) => `<option value="">— 서버 고르기 —</option>` +
       servers.map((x) => `<option value="${esc(x.server)}" ${x.server === cur ? "selected" : ""}>${esc(x.server)}${x.official_name ? ` · ${esc(x.official_name)}` : ""}</option>`).join("");
     // 시즌 서버 설정 (12/10 사용자): 길드 줄 = 길드 꼬리표(키워드). 길드마다 '지금 서버' 한 줄 크게 · 앞날 줄은 보임 · 지난 기록은 접음 · 줄마다 [빼기]
-    //   앞날 = 지금보다 1분 넘게 뒤 (몇 초 차이로 '앞날'이 붙던 것 고침)
-    const ahead = (r) => Date.parse(r.since) > Date.now() + 60e3;
+    //   지금 · 앞날 = 서버 시각 기준 (12/10): web_union 의 now(since <= 서버 지금 중 마지막) 줄보다 뒤면 앞날. 지금 줄이 없으면 전부 앞날
+    //   날짜만 (사용자 결정 12/10): 넣는 칸 = 날짜(그날 00:00 KST, 비우면 오늘 — DB가 서버 시각으로 정함), 기록 줄도 YYYY-MM-DD(요일). 옛 시각 있는 기록은 날짜로만 보여 줌
+    const fmtFull = (iso) => { const p = kstParts(iso); return `${p.y}-${pad(p.mo)}-${pad(p.d)}(${WD[p.wd]})`; };
+    const curOf = (g) => un.find((r) => r.grp === g && r.server && r.now);
+    const ahead = (r) => { const c = curOf(r.grp); return !r.now && (!c || r.since > c.since || (r.since === c.since && +r.id > +c.id)); };
     const canDel = (r) => !r.confirmed || state.botOwner;   // 확정된 줄은 봇 주인 · 마스터만 (DB가 다시 검사)
-    const recLine = (r) => `<div class="u-rec">${fmtDate(r.since)}부터 <b>${esc(r.server)}</b>${r.now ? " (지금)" : ahead(r) ? " (앞날)" : ""}
-        ${r.confirmed ? `<span class="badge on">확정 ${esc(fmtDate(r.confirmed_at))}</span>` : ""}
+    const recLine = (r) => `<div class="u-rec">${fmtFull(r.since)}부터 <b>${esc(r.server)}</b>${r.now ? " (지금)" : ahead(r) ? " (앞날)" : ""}
+        ${r.confirmed ? `<span class="badge on">확정 ${esc(fmtFull(r.confirmed_at))}</span>` : ""}
         <span class="muted small">${esc(r.set_by_name || "")}</span>
         ${state.botOwner ? `<button class="small" data-conf="${r.id}" data-on="${r.confirmed ? 0 : 1}">${r.confirmed ? "확정 풀기" : "확정"}</button>` : ""}
-        ${canDel(r) ? `<button class="small" data-del="${r.id}" data-what="${esc(`${r.grp} · ${fmtDate(r.since)}부터 ${r.server}`)}">빼기</button>` : ""}</div>`;
+        ${canDel(r) ? `<button class="small" data-del="${r.id}" data-what="${esc(`${r.grp} · ${fmtFull(r.since)}부터 ${r.server}`)}">빼기</button>` : ""}</div>`;
     const guildBlock = (g) => {
       const recs = un.filter((r) => r.grp === g && r.server), cur = recs.find((r) => r.now);
       const fut = recs.filter((r) => !r.now && ahead(r)), past = recs.filter((r) => !r.now && !ahead(r));
       return `<div class="u-g" data-grp="${esc(g)}">
-        <div class="u-now"><span class="u-name">${esc(g)}</span>${cur ? `지금 서버: <b>${esc(cur.server)}</b> <span class="muted">(${fmtDate(cur.since)}부터)</span>` : `<span class="muted">서버 미정</span>`}</div>
+        <div class="u-now"><span class="u-name">${esc(g)}</span>${cur ? `지금 서버: <b>${esc(cur.server)}</b> <span class="muted">(${fmtFull(cur.since)}부터)</span>` : `<span class="muted">서버 미정</span>`}</div>
         ${cur ? recLine(cur) : ""}${fut.map(recLine).join("")}
         ${past.length ? `<details class="u-past"><summary class="small">지난 기록 ${past.length}개</summary>${past.map(recLine).join("")}</details>` : ""}
-        <div class="u-add"><span class="small muted">서버 이전 넣기 (서버 · 옮긴 시각)</span>
-          <div class="row"><select class="u-srv">${srvOpts("")}</select>
-            <input type="datetime-local" class="u-since" title="이 서버로 옮긴 시각. 비우면 지금, 앞날로 미리 넣어도 돼요">
+        <div class="u-add"><span class="small muted">서버 이전 넣기</span>
+          <div class="row"><label class="u-k"><span class="small muted">서버</span><select class="u-srv">${srvOpts("")}</select></label>
+            <label class="u-k"><span class="small muted">서버 이전 날짜 (비우면 오늘)</span><input type="date" class="u-since" title="이 서버로 옮긴 날짜 (그날 00:00부터). 비우면 오늘, 앞날로 미리 넣어도 돼요"></label>
             ${state.botOwner ? `<label class="small"><input type="checkbox" class="u-conf"> 확정</label>` : ""}
             <button class="primary u-save">넣기</button></div></div>
       </div>`;
@@ -608,9 +611,9 @@
     box.querySelectorAll(".u-save").forEach((b) => (b.onclick = async () => {
       const tr = b.closest(".u-g"), g = tr.dataset.grp, srv = tr.querySelector(".u-srv").value;
       if (!srv) { toast("서버를 골라 주세요", true); return; }
-      const since = localToKst(tr.querySelector(".u-since").value), conf = !!(tr.querySelector(".u-conf") || {}).checked;
+      const day = tr.querySelector(".u-since").value, since = day ? `${day}T00:00:00+09:00` : null, conf = !!(tr.querySelector(".u-conf") || {}).checked;
       await q(sb.rpc("web_guild_server_save", { gid, g, srv, since, confirm: conf }));
-      toast(`${g} → ${srv}${since ? ` (${fmtDate(since)}부터)` : ""}${conf ? " · 확정" : ""}`); again();
+      toast(`${g} → ${srv}${since ? ` (${fmtFull(since)}부터)` : ""}${conf ? " · 확정" : ""}`); again();
     }));
     box.querySelectorAll("button[data-conf]").forEach((b) => (b.onclick = async () => {
       await q(sb.rpc("web_guild_server_confirm", { sid: b.dataset.conf, on_: b.dataset.on === "1" }));
