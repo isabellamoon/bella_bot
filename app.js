@@ -406,6 +406,7 @@
         <h3>시즌 서버 설정</h3>
         <p class="muted small">연합 길드마다 이번 시즌 서버를 꼬리표로 넣어요 (예: 포세1). 서버보스는 그 서버 것만, 인터보스는 같은 서버 그룹 것을 봐요. 버추얼 벨라 앱이 깨진 서버 꼬리표를 맞출 때도 이 서버들을 써요. 디스코드 관리판의 시즌 서버 설정과 같은 값이에요.</p>
         <div id="union-box"><p class="muted small">불러오는 중…</p></div>
+        <hr class="sec-hr">
         <h3>닉네임 규칙</h3>
         <p class="muted small">봇이 디스코드 닉에서 길드 · 게임 닉을 찾을 때 써요.</p>
         <label class="field">디스코드 닉네임 규칙 <span class="muted small">{길드} = 길드 꼬리표 · {닉} = 게임 닉</span>

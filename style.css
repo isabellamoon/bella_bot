@@ -272,3 +272,4 @@ tr.sortable-ghost { opacity: .4; }
 .u-row > input.u-since { width: 14em; flex: 0 0 auto; }
 .u-row > label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .u-row > label > input[type=checkbox] { width: auto; margin: 0; }
+.sec-hr { border: 0; border-top: 1px solid var(--line); margin: 18px 0 14px; }   /* 카드 안 구역 나눔 (12/10) */
