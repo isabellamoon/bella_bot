@@ -40,7 +40,7 @@
   const APPROVE = { leader: "운영진 한 명이 확정", majority: "운영진 과반", unanimous: "운영진 만장일치" };
   const ROLE = { supervisor: "수퍼바이저", manager: "매니저", officer: "운영진" };
   const STATUS = { draft: "초안", voting: "투표 중", confirmed: "확정", canceled: "취소" };
-  // 연습모드: 연습 차수는 운영비 · 주간 순번 · 내 몫에 안 들어감
+  // 연습모드: 연습 차수는 운영비 · 주간 순번 · 분배금 확인에 안 들어감
   const PR = (x) => x ? ` <span class="chip" style="background:#fde68a;color:#78350f;padding:0 6px;border-radius:8px;font-size:12px">연습</span>` : "";
   const STEPS = [
     ["역할 정하기", "🔑 권한 탭에서 수퍼바이저 → 길드 매니저 → 운영진 순서로 사람을 정해요."],
@@ -50,7 +50,7 @@
     ["길드장부", "🏰 길드장부 탭 「📜 지난 차수 · 연습」에서 연습 차수를 열고 「올리기」를 눌러요."],
     ["투표", "결정 방식이 과반 · 만장일치면 운영진이 「찬성」 · 「반대」를 눌러요."],
   ];
-  const guide = (now) => `<div class="card" style="border-left:4px solid #f59e0b"><h2>연습 따라 하기 <span class="muted small">(진짜 장부 · 운영비 · 내 몫에는 안 들어가요)</span></h2>
+  const guide = (now) => `<div class="card" style="border-left:4px solid #f59e0b"><h2>연습 따라 하기 <span class="muted small">(진짜 장부 · 운영비 · 분배금 확인에는 안 들어가요)</span></h2>
     <ol style="margin:4px 0 4px 18px;padding:0">${STEPS.map(([t, d], i) => `<li style="${i + 1 === now ? "font-weight:bold" : "opacity:.75"}">${i + 1 === now ? "👉 " : ""}${t} — ${d}</li>`).join("")}</ol>
     <p class="muted small">다 해 봤으면 「차수 취소」로 언제든 지워도 돼요. 한 일은 로그노트에 「연습」 꼬리표로 남아요.</p></div>`;
   // 날짜 (KST): 화면은 시작일 ~ 끝일(포함), 저장은 [시작 0시, 끝 다음날 0시)
@@ -120,7 +120,7 @@
     // 길드장부 탭: 쓰는 길드(운영진 · 마스터) + '길드원 공개'가 켜진 내 길드(보기만)
     const gtabs = me.my_open && me.grp && !ledgers.includes(me.grp) ? [...ledgers, me.grp] : ledgers;
     const canRoles = me.top || me.sup || (me.manager_of || []).length > 0;
-    const views = [["my", "🙋 내 몫"], ...(me.union_view ? [["union", "🤝 연합장부"]] : []), ...gtabs.map((g) => [`g:${g}`, `🏰 ${g} 길드장부`]),
+    const views = [["my", "🙋 분배금 확인"], ...(me.union_view ? [["union", "🤝 연합장부"]] : []), ...gtabs.map((g) => [`g:${g}`, `🏰 ${g} 길드장부`]),
                    ...(canRoles ? [["roles", "🔑 권한"]] : []), ...(me.union_view || ledgers.length ? [["log", "📒 로그노트"]] : [])];
     if (!ui.view || !views.some(([k]) => k === ui.view)) { ui.view = "my"; ui.rid = null; }
     const nav = `<div class="row" style="margin-bottom:8px">${views.map(([k, t]) =>
@@ -144,18 +144,18 @@
     box.querySelectorAll("button:not([data-open]):not(#dv-back)").forEach((b) => b.remove());
   }
 
-  // ---------- 내 몫 (길드원, 보기만) ----------
+  // ---------- 분배금 확인 (길드원, 보기만) ----------
   async function myView(box, rpc) {
     const d = await rpc("div_my");
     if (d.grp && !d.open && !d.mine.length && !d.common.length) {
-      box.innerHTML = `<div class="card"><h2>🙋 내 몫</h2><p class="muted small">${esc(d.grp)} 길드장부가 아직 길드원에게 공개되지 않았어요.</p></div>`;
+      box.innerHTML = `<div class="card"><h2>🙋 분배금 확인</h2><p class="muted small">${esc(d.grp)} 길드장부가 아직 길드원에게 공개되지 않았어요.</p></div>`;
       return;
     }
-    box.innerHTML = `<div class="card"><h2>🙋 내 몫</h2>
-      ${d.mine.length ? `<table><tr><th>차수 · 기간</th><th>길드</th><th>내 점수</th><th>내 몫</th></tr>
+    box.innerHTML = `<div class="card"><h2>🙋 분배금 확인</h2>
+      ${d.mine.length ? `<table><tr><th>차수 · 기간</th><th>길드</th><th>내 점수</th><th>분배금</th></tr>
         ${d.mine.map((r) => `<tr><td>${r.no ? `${esc(r.no)} · ` : ""}${esc(span(r.from_at, r.to_at))}</td><td>${esc(r.grp)}</td><td>${num(r.score)}</td><td><b>${won(r.amount)}</b></td></tr>`).join("")}</table>`
         : `<p class="muted small">아직 확정된 분배가 없어요.</p>`}
-      ${d.common.length ? `<h3>연합장부 (공동분배 · 세비)</h3><table><tr><th>차수 · 기간</th><th>내 점수</th><th>내 몫</th></tr>
+      ${d.common.length ? `<h3>연합장부 (공동분배 · 세비)</h3><table><tr><th>차수 · 기간</th><th>내 점수</th><th>분배금</th></tr>
         ${d.common.map((r) => `<tr><td>${r.no ? `${esc(r.no)} · ` : ""}${esc(span(r.from_at, r.to_at))}</td><td>${num(r.score)}</td><td><b>${won(r.amount)}</b></td></tr>`).join("")}</table>` : ""}
     </div>
     ${d.grp && d.open ? `<div class="card"><h2>${esc(d.grp)} 길드 분배 기록</h2>
