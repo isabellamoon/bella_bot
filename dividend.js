@@ -16,11 +16,11 @@
     if (w === "" || w == null) return blank;
     const x = Number(w);
     if (!Number.isFinite(x)) return "";
-    return x === 0 ? "0% (몫 없음)" : `${Math.round(x * 1000) / 10}%`;
+    return x === 0 ? "0% (분배 없음)" : `${Math.round(x * 1000) / 10}%`;
   };
   const toPct = (w) => (w === "" || w == null ? "" : String(Math.round(Number(w) * 1000) / 10));   // 배수 → 입력칸 %
   const fromPct = (v) => (v === "" || v == null ? null : Math.round(Number(v)) / 100);                // 입력칸 % → 배수
-  const pnote = (v, blank) => (v === "" || v == null ? blank : Number(v) === 0 ? "몫 없음" : `×${Math.round(Number(v)) / 100}`);
+  const pnote = (v, blank) => (v === "" || v == null ? blank : Number(v) === 0 ? "분배 없음" : `×${Math.round(Number(v)) / 100}`);
   const WP = (v, blank = "규칙") => `<span class="wp muted small" style="display:inline-block;min-width:4.5em">${esc(pnote(v, blank))}</span>`;
   // % 칸(input.wpi) 바로 뒤 배수를 입력하는 동안 바꿈 (저장 전에도)
   const livePct = (root) => root.querySelectorAll("input.wpi").forEach((x) => {
@@ -34,7 +34,7 @@
     boss: "보스가 붙은 수입마다 그 보스 점수 비율로 길드에",
     common: "길드를 거치지 않고 연합 전체 길드원에게 각자 점수 비율로",
     manual: "길드마다 금액을 직접 넣어요 (마지막 길드는 남은 금액이 자동으로)",
-    equal: "연합 길드마다 같은 몫",
+    equal: "연합 길드마다 같은 금액",
     headcount: "연합 길드 인원수 비율로 (장부 길드원 명단 기준)",
   };
   const APPROVE = { leader: "운영진 한 명이 확정", majority: "운영진 과반", unanimous: "운영진 만장일치" };
@@ -159,7 +159,7 @@
         ${d.common.map((r) => `<tr><td>${r.no ? `${esc(r.no)} · ` : ""}${esc(span(r.from_at, r.to_at))}</td><td>${num(r.score)}</td><td><b>${won(r.amount)}</b></td></tr>`).join("")}</table>` : ""}
     </div>
     ${d.grp && d.open ? `<div class="card"><h2>${esc(d.grp)} 길드 분배 기록</h2>
-      ${d.guild.length ? `<table><tr><th>차수 · 기간</th><th>연합에서 받은 몫</th><th>길드 수입</th><th>공제</th><th>분배액</th><th>받은 사람</th></tr>
+      ${d.guild.length ? `<table><tr><th>차수 · 기간</th><th>연합에서 받은 금액</th><th>길드 수입</th><th>공제</th><th>분배액</th><th>받은 사람</th></tr>
         ${d.guild.map((r) => `<tr><td>${r.no ? `${esc(r.no)} · ` : ""}${esc(span(r.from_at, r.to_at))}</td><td>${won(r.received)}</td><td>${won(r.extra)}</td><td>${won(r.deduct_total)}</td>
           <td><b>${won(r.distributable)}</b></td><td>${r.people}명</td></tr>`).join("")}</table>` : `<p class="muted small">아직 확정된 차수가 없어요.</p>`}
     </div>` : ""}`;
@@ -207,7 +207,7 @@
   // ---------- 골든멤버 (점수 × 가중치) · 기타누락자 (그 차수 분배에서 빠짐) — 연합장부 · 길드장부 같이 씀 ----------
   // 골든멤버 = 이름 · 가중치 · 세비 (사용자 결정 12/09). 가중치 빈칸 = 규칙(없으면 1), 0 = 몫 없이 세비만. 세비 = 정액(빈칸 0)
   function goldenCard(list, members, scope) {
-    return `<div class="card"><h2>⭐ 골든멤버 <span class="muted small">(이름 · 가중치 · 세비 — 가중치는 점수에 곱하는 %, 100% = 보통 · 빈칸 = 규칙 · 0% = 몫 없이 세비만 · 세비 = 운영진 비용 · 수고비 같은 정액, 공제 다음 몫보다 먼저 줌)</span></h2>
+    return `<div class="card"><h2>⭐ 골든멤버 <span class="muted small">(이름 · 가중치 · 세비 — 가중치는 점수에 곱하는 %, 100% = 보통 · 빈칸 = 규칙 · 0% = 분배금 없이 세비만 · 세비 = 운영진 비용 · 수고비 같은 정액, 공제 다음, 분배금보다 먼저 줌)</span></h2>
       ${list.length ? `<table><tr><th>이름</th><th>가중치</th><th>세비</th><th></th></tr>${list.map((x) => `<tr><td>${esc(x.name)}</td>
           <td><input type="number" class="gm-w wpi" data-uid="${esc(x.user_id)}" min="0" max="10000" step="1" value="${toPct(x.weight)}" placeholder="규칙" style="width:6em">% ${WP(toPct(x.weight))}</td>
           <td><input type="number" class="gm-fee" data-uid="${esc(x.user_id)}" min="0" step="1" value="${Number(x.fee || 0) ? esc(x.fee) : ""}" placeholder="0" style="width:8em"></td>
@@ -266,10 +266,10 @@
     const val = (v, k) => (k === "growth" || k === "growth_rule") && v && typeof v === "object" ? ruleText(v) : k === "weight" && v != null ? wpct(v) : v == null || v === "" ? "∅" : Array.isArray(v)
       ? (v.length && typeof v[0] === "object" ? `${v.length}건` : v.join(", ") || "∅")
       : typeof v === "object" ? JSON.stringify(v) : String(v);
-    const LBL = { grp: "길드", name: "이름", user_id: "디스코드 id", role: "권한", scope: "목록", weight: "가중치", fee: "세비", share: "몫", fee_total: "세비 합", by: "앞서 저장한 사람", fn: "저장한 곳", pool: "세비 뒤 나눌 돈", short: "모자란 돈", memo: "메모", note: "메모",
+    const LBL = { grp: "길드", name: "이름", user_id: "디스코드 id", role: "권한", scope: "목록", weight: "가중치", fee: "세비", share: "분배금", fee_total: "세비 합", by: "앞서 저장한 사람", fn: "저장한 곳", pool: "세비 뒤 나눌 돈", short: "모자란 돈", memo: "메모", note: "메모",
       kind: "항목", amount: "금액", boss: "보스", from_at: "시작", to_at: "끝", method: "방식", target_grp: "받는 길드", status: "상태",
-      net: "분배 대상 합", remainder: "남은 양", shares: "몫", extra: "길드 수입", received: "받은 몫", bosses: "보스", approve: "결정 방식",
-      deductions: "공제", remainder_to_fund: "남은 양 운영비로", deduct_total: "공제 합", distributable: "분배액", base: "받은 몫 + 길드 수입",
+      net: "분배 대상 합", remainder: "남은 양", shares: "분배금", extra: "길드 수입", received: "연합에서 받은 금액", bosses: "보스", approve: "결정 방식",
+      deductions: "공제", remainder_to_fund: "남은 양 운영비로", deduct_total: "공제 합", distributable: "분배액", base: "연합에서 받은 금액 + 길드 수입",
       total_score: "점수 합", rows: "받는 사람", yes: "찬성", kinds: "연합 수입 항목", union_bosses: "연합 점수 항목", union_grps: "연합 길드",
       rotation: "주간 순번", beta_grps: "길드장부 베타", voter_ids: "투표할 운영진",
       member_open: "길드원 공개", open_by_officer: "운영진도 공개 스위치", practice: "연습", growth: "성장도 규칙", growth_rule: "성장도 규칙" };
@@ -509,14 +509,14 @@
   function peopleTable(rows, opt) {
     if (!rows || !rows.length) return `<p class="muted small">점수 있는 사람이 없어요.</p>`;
     const gc = opt.growth !== false;   // 연합장부 = 성장도 칸 없음
-    return `<table><tr><th>이름</th>${opt.grp ? "<th>길드</th>" : ""}${gc ? "<th>이전 전투력</th><th>현재 전투력</th><th>성장률</th>" : ""}<th>가중치</th><th>점수 × 가중치</th>${opt.amount ? "<th>세비 + 몫 = 받는 돈</th>" : opt.fee ? "<th>세비 (직접 받음)</th>" : ""}</tr>
+    return `<table><tr><th>이름</th>${opt.grp ? "<th>길드</th>" : ""}${gc ? "<th>이전 전투력</th><th>현재 전투력</th><th>성장률</th>" : ""}<th>가중치</th><th>점수 × 가중치</th>${opt.amount ? "<th>세비 + 분배금 = 받는 돈</th>" : opt.fee ? "<th>세비 (직접 받음)</th>" : ""}</tr>
       ${rows.map((x) => `<tr class="${x.missing ? "muted" : ""}"><td>${esc(x.name)}${x.char && x.char !== x.name ? ` <span class="muted small">${esc(x.char)}</span>` : ""}${x.missing ? ` <span class="small">(기타누락자 — 세비 없음)</span>` : ""}</td>
         ${opt.grp ? `<td>${esc(x.grp || "")}</td>` : ""}
         ${gc ? `<td>${x.prev == null ? "" : won(x.prev)}</td><td>${x.cur == null ? "" : won(x.cur)}</td>
         <td>${x.src === "nodata" ? "기록 없음" : x.src || x.prev != null || x.cur != null ? pctOf(x.rate) : ""}</td>` : ""}
         <td>${x.src === "golden" || x.pd == null ? esc(wpct(x.weight))
-              : `<span class="small">${esc(`${wpct(opt.rule && opt.rule.pw != null ? opt.rule.pw : 0.5)}×${wpct(x.pd)} + ${wpct(opt.rule && opt.rule.aw != null ? opt.rule.aw : 0.5)}×${wpct(x.ad)} = `.replace(/ \(몫 없음\)/g, ""))}</span><b>${esc(wpct(x.weight))}</b>`}${SRC[x.src] ? ` <span class="muted small">(${SRC[x.src]}${x.apct != null && x.src !== "golden" ? ` · 출석 상위 ${num(x.apct)}%` : ""})</span>` : x.apct != null ? ` <span class="muted small">(출석 상위 ${num(x.apct)}%)</span>` : ""}</td>
-        <td>${x.raw == null ? `<b>${num(x.score)}</b>` : `${num(x.raw)} × ${esc(wpct(x.weight).replace(" (몫 없음)", ""))} = <b>${num(x.score)}</b>`}</td>
+              : `<span class="small">${esc(`${wpct(opt.rule && opt.rule.pw != null ? opt.rule.pw : 0.5)}×${wpct(x.pd)} + ${wpct(opt.rule && opt.rule.aw != null ? opt.rule.aw : 0.5)}×${wpct(x.ad)} = `.replace(/ \(분배 없음\)/g, ""))}</span><b>${esc(wpct(x.weight))}</b>`}${SRC[x.src] ? ` <span class="muted small">(${SRC[x.src]}${x.apct != null && x.src !== "golden" ? ` · 출석 상위 ${num(x.apct)}%` : ""})</span>` : x.apct != null ? ` <span class="muted small">(출석 상위 ${num(x.apct)}%)</span>` : ""}</td>
+        <td>${x.raw == null ? `<b>${num(x.score)}</b>` : `${num(x.raw)} × ${esc(wpct(x.weight).replace(" (분배 없음)", ""))} = <b>${num(x.score)}</b>`}</td>
         ${opt.amount ? `<td>${x.fee != null ? `${won(x.fee)} + ${won(x.share)} = ` : ""}<b>${won(x.amount)}</b></td>` : opt.fee ? `<td>${Number(x.fee) ? won(x.fee) : ""}</td>` : ""}</tr>`).join("")}</table>`;
   }
 
@@ -765,7 +765,7 @@
   }
 
   // ---------- 길드장부 ----------
-  // 맨 위 = 지금 분배: [기간 · 점수 항목] [연합에서 받은 몫 · 길드 자체 수입] [가중치 규칙] → 바로 아래 계산 결과.
+  // 맨 위 = 지금 분배: [기간 · 점수 항목] [연합에서 받은 금액 · 길드 자체 수입] [가중치 규칙] → 바로 아래 계산 결과.
   // 연합 확정으로 생긴 초안이 있으면 그것, 없으면 금액을 넣을 때 초안이 저절로 생김. 설정 · 골든멤버 · 운영비 · 지난 차수는 접어 둠.
   async function guildView(box, rpc, again, grp) {
     formCss();
@@ -799,9 +799,9 @@
         <p class="muted small">연합에서 받은 금액은 연합장부 확정에서 정해져요.</p>
       </div>
       <div id="gw-box"></div>
-      <div class="card"><h2>${draft ? "계산 결과 (미리 보기)" : "몫"}</h2>
+      <div class="card"><h2>${draft ? "계산 결과 (미리 보기)" : "분배 결과"}</h2>
         ${!c ? `<p class="muted small">${ed ? "위에 금액을 넣으면 여기 바로 계산이 나와요." : "진행 중인 분배가 없어요."}</p>` : `
-        <p>받은 몫 + 길드 수입 = <b>${won(c.base)}</b></p>
+        <p>연합에서 받은 금액 + 길드 수입 = <b>${won(c.base)}</b></p>
         ${(c.deductions || []).map((x) => `<div class="muted">− ${esc(x.name)} ${x.mode === "pct" ? `${num(x.value)}%` : "정액"}: ${won(x.amount)}${x.to_fund ? " (운영비 적립)" : ""}</div>`).join("")}
         <p>분배액: <b>${won(c.distributable)}</b>${Number(c.fee_total) ? ` − 세비 합 ${won(c.fee_total)} = 나눌 돈 <b>${won(Math.max(c.distributable - c.fee_total, 0))}</b>` : ""} · 버리고 남은 양: ${won(c.remainder)}</p>
         ${Number(c.short) > 0 ? `<p style="color:#b91c1c"><b>세비 합이 분배액보다 ${won(c.short)} 많아요 — 확정할 수 없어요.</b> 골든멤버 세비를 줄이거나 금액을 늘리세요.</p>` : ""}
@@ -813,19 +813,19 @@
         <p class="row">${draft ? `<button id="gr-submit" class="primary">올리기</button>` : ""}
           ${r.status === "voting" ? `<button id="gr-back">초안으로 되돌리기</button>` : ""}
           ${draft || r.status === "voting" || (r.practice && r.status === "confirmed") ? `<button id="gr-cancel">차수 취소</button>` : ""}</p>
-        ${draft ? `<p class="muted small ed-only">올리면 몫이 고정돼요 (그 시점 전투력 · 성장률 · 가중치도). 결정 방식이 '운영진 한 명이 확정'이면 바로 확정, 아니면 운영진 투표가 시작돼요.</p>` : ""}`}
+        ${draft ? `<p class="muted small ed-only">올리면 분배금이 고정돼요 (그 시점 전투력 · 성장률 · 가중치도). 결정 방식이 '운영진 한 명이 확정'이면 바로 확정, 아니면 운영진 투표가 시작돼요.</p>` : ""}`}
       </div>
       ${r ? missingCard(gr.missing || [], gr.members || [], draft) : ""}
       ${fold("dv-gset", "⚙️ 길드장부 설정 (길드원 공개 · 최종 결정 · 공제)", `
         <div class="dv-r"><span class="dv-l">길드원 공개</span><div class="dv-c">${d.can_open
-          ? `<label class="chk"><input type="checkbox" id="dg-open" ${d.member_open ? "checked" : ""}> 켜면 ${esc(grp)} 길드원도 이 장부와 자기 몫을 봐요</label>`
+          ? `<label class="chk"><input type="checkbox" id="dg-open" ${d.member_open ? "checked" : ""}> 켜면 ${esc(grp)} 길드원도 이 장부와 자기 분배금을 봐요</label>`
           : `<span>${d.member_open ? "켬 — 길드원도 봐요" : "끔 — 매니저 · 운영진만 봐요"}</span>
              <span class="muted small">(바꾸는 건 그 길드 매니저${d.open_by_officer ? " · 운영진" : ""})</span>`}</div></div>
         ${d.is_manager ? `<div class="dv-r"><span class="dv-l">공개 스위치</span><div class="dv-c"><label class="chk"><input type="checkbox" id="dg-open-off" ${d.open_by_officer ? "checked" : ""}>
              운영진도 길드원 공개를 켜고 끌 수 있게</label> <span class="muted small">(끄면 매니저만)</span></div></div>` : ""}
         <div class="dv-r"><span class="dv-l">최종 결정</span><div class="dv-c">${Object.entries(APPROVE).map(([k, t]) => `<label class="chk"><input type="radio" name="dg-ap" value="${k}" ${st.approve === k ? "checked" : ""}> ${t}</label>`).join("")}</div></div>
         <hr class="dv-hr">
-        <h3>공제 목록 <span class="muted small">(받은 몫 + 길드 수입에서 먼저 뗌)</span></h3>
+        <h3>공제 목록 <span class="muted small">(연합에서 받은 금액 + 길드 수입에서 먼저 뗌)</span></h3>
         ${st.deductions.length ? `<div class="dv-dd"><div class="dv-h">이름</div><div class="dv-h">방식</div><div class="dv-h">값</div><div class="dv-h">운영비</div><div class="dv-h"></div>
           ${st.deductions.map((x, i) => `<input class="dd-name" data-i="${i}" value="${esc(x.name)}" maxlength="20" placeholder="이름">
             <select class="dd-mode" data-i="${i}"><option value="pct" ${x.mode === "pct" ? "selected" : ""}>%</option><option value="fixed" ${x.mode === "fixed" ? "selected" : ""}>정액</option></select>
@@ -839,8 +839,8 @@
       ${fold("dv-gfund", `💰 운영비 잔고: ${won(d.fund)}`,
         d.fund_log.length ? `<table>${d.fund_log.map((x) => `<tr><td>${esc((x.at || "").slice(0, 10))}</td><td>${esc(x.reason)}</td><td>${won(x.delta)}</td></tr>`).join("")}</table>` : `<p class="muted small">기록 없음</p>`)}
       ${fold("dv-grounds", `📜 지난 차수 · 연습 (${d.rounds.length})`, `
-        <p class="ed-only"><button id="dg-prac">+ 연습 차수</button> <span class="muted small">연합에서 받은 몫은 연합장부를 확정하면 여기 저절로 생겨요</span></p>
-        ${d.rounds.length ? `<table><tr><th>기간</th><th>받은 몫</th><th>길드 수입</th><th>분배액</th><th>상태</th><th></th></tr>
+        <p class="ed-only"><button id="dg-prac">+ 연습 차수</button> <span class="muted small">연합에서 받은 금액은 연합장부를 확정하면 여기 저절로 생겨요</span></p>
+        ${d.rounds.length ? `<table><tr><th>기간</th><th>연합에서 받은 금액</th><th>길드 수입</th><th>분배액</th><th>상태</th><th></th></tr>
           ${d.rounds.map((x) => `<tr><td>${x.practice ? "" : `<b>${esc(x.no || "")}</b> · `}${esc(span(x.from_at, x.to_at))}${PR(x.practice)}</td><td>${won(x.received)}</td><td>${won(x.extra)}</td><td>${x.distributable == null ? "" : won(x.distributable)}</td>
             <td>${STATUS[x.status]}</td><td><button data-open="${x.id}">열기</button></td></tr>`).join("")}</table>` : `<p class="muted small">아직 차수가 없어요.</p>`}`)}`;
       const $ = (s) => box.querySelector(s);
@@ -880,7 +880,7 @@
         if (r) {
           bindMissing(box, rpc, again, "guild", r.id);
           $("#gr-submit").onclick = async () => {
-            if (!confirm("올리면 몫이 고정돼요. 올릴까요?")) return;
+            if (!confirm("올리면 분배금이 고정돼요. 올릴까요?")) return;
             await rpc("div_g_save", { gp: grp, xid: r.id, cfg: form() });
             const s = await rpc("div_g_submit", { gp: grp, xid: r.id });
             if (s === "confirmed") { ui.rid = null; ui.gblank = null; }
