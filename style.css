@@ -259,6 +259,9 @@ tr.sortable-ghost { opacity: .4; }
 .srv-tbl tr.grp-first td { border-top: 2px solid var(--line); }
 .srv-tbl tfoot td { border-bottom: 0; padding-top: 12px; }
 .srv-tbl td input { min-width: 0; box-sizing: border-box; }
+.srv-tbl td input[type=checkbox] { width: auto; }   /* 확정 체크박스가 공통 입력칸 너비를 받아 표가 밀리던 것 (12/10) */
+.srv-tbl td.row { display: table-cell; white-space: nowrap; }
+.srv-tbl td.row > label { margin-right: 8px; }
 .srv-dates { display: flex; gap: 4px; align-items: center; }
 .srv-dates input { flex: 1; min-width: 0; }
 @media (max-width: 760px) { .srv-tbl { table-layout: auto; min-width: 600px; } }

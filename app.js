@@ -1666,7 +1666,7 @@
       <div class="card">
         <h2>이전 그룹 <span class="muted small">(봇 주인 · 마스터)</span></h2>
         <p class="muted small">공지 「서버 이전 안내」의 이전 기간과 이전 그룹이에요. 확정하면 디엠 [확정]과 같은 값이 돼요 (나중에 한 것이 남아요). 서버를 옮길 수 있는 곳을 보여 줄 때만 쓰고, 보스 기록에는 안 써요.</p>
-        <div class="table-wrap"><table class="srv-tbl"><colgroup><col style="width:30%"><col style="width:20%"><col><col style="width:150px"></colgroup>
+        <div class="table-wrap"><table class="srv-tbl"><colgroup><col style="width:30%"><col style="width:20%"><col><col style="width:170px"></colgroup>
           <thead><tr><th>이전 기간</th><th>이전 그룹</th><th>공식 서버 그룹</th><th></th></tr></thead><tbody>
           ${tgs.map((t) => `<tr><td>${esc(t.starts_on)} ~ ${esc(t.ends_on)}</td><td><b>${esc(t.name)}</b></td><td>${esc(t.server_groups.split(",").join(" · "))}</td>
             <td>${t.confirmed ? `<span class="badge on">확정 ${esc(fmtDate(t.confirmed_at))}</span>` : `<button data-tgconf="${t.id}">확정</button>`}</td></tr>`).join("") || `<tr><td colspan="4" class="muted">아직 없어요.</td></tr>`}
