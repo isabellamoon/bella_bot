@@ -24,10 +24,10 @@
   const PR = (x) => x ? ` <span class="chip" style="background:#fde68a;color:#78350f;padding:0 6px;border-radius:8px;font-size:12px">연습</span>` : "";
   const STEPS = [
     ["역할 정하기", "🔑 권한 탭에서 수퍼바이저 → 길드 매니저 → 운영진 순서로 사람을 정해요."],
-    ["회차 만들기", "🤝 연합장부에서 「+ 연습 회차」를 눌러요."],
-    ["수입 넣기", "수입 칸에 항목 · 금액을 넣고 「+」를 눌러요."],
-    ["확정", "미리 보기를 보고 「확정」을 눌러요. 받은 길드마다 연습 길드 회차가 생겨요."],
-    ["길드장부", "🏰 길드장부 탭에서 연습 회차를 열고 「올리기」를 눌러요."],
+    ["회차 만들기", "🤝 연합장부 아래 「📜 지난 회차 · 연습」을 펼쳐 「+ 연습 회차」를 눌러요."],
+    ["수입 넣기", "맨 위 항목 · 금액 칸에 금액을 넣고 「+」를 눌러요. 바로 아래 계산 결과가 나와요."],
+    ["확정", "계산 결과를 보고 「확정」을 눌러요. 받은 길드마다 연습 길드 회차가 생겨요."],
+    ["길드장부", "🏰 길드장부 탭 「📜 지난 회차 · 연습」에서 연습 회차를 열고 「올리기」를 눌러요."],
     ["투표", "결정 방식이 과반 · 만장일치면 운영진이 「찬성」 · 「반대」를 눌러요."],
   ];
   const guide = (now) => `<div class="card" style="border-left:4px solid #f59e0b"><h2>연습 따라 하기 <span class="muted small">(진짜 장부 · 운영비 · 내 몫에는 안 들어가요)</span></h2>
@@ -66,8 +66,8 @@
       if (ui.view === "my") await myView(body, rpc);
       else if (ui.view === "roles") await rolesView(body, rpc, again, me);
       else if (ui.view === "log") await logView(body, rpc, again, me, ledgers);
-      else if (ui.view === "union") await (ui.rid ? unionRound(body, rpc, again) : unionView(body, rpc, again));
-      else { const grp = ui.view.slice(2); await (ui.rid ? guildRound(body, rpc, again, grp) : guildView(body, rpc, again, grp)); }
+      else if (ui.view === "union") await unionView(body, rpc, again);
+      else await guildView(body, rpc, again, ui.view.slice(2));
     } catch (e) { console.error(e); body.innerHTML = `<div class="card">불러오지 못했어요: ${esc(e.message)}</div>`; }
   };
 
@@ -89,7 +89,7 @@
       ${d.mine.length ? `<table><tr><th>기간</th><th>길드</th><th>내 점수</th><th>내 몫</th></tr>
         ${d.mine.map((r) => `<tr><td>${esc(span(r.from_at, r.to_at))}</td><td>${esc(r.grp)}</td><td>${num(r.score)}</td><td><b>${won(r.amount)}</b></td></tr>`).join("")}</table>`
         : `<p class="muted small">아직 확정된 분배가 없어요.</p>`}
-      ${d.common.length ? `<h3>연합 공동분배</h3><table><tr><th>기간</th><th>내 점수</th><th>내 몫</th></tr>
+      ${d.common.length ? `<h3>연합장부 (공동분배 · 세비)</h3><table><tr><th>기간</th><th>내 점수</th><th>내 몫</th></tr>
         ${d.common.map((r) => `<tr><td>${esc(span(r.from_at, r.to_at))}</td><td>${num(r.score)}</td><td><b>${won(r.amount)}</b></td></tr>`).join("")}</table>` : ""}
     </div>
     ${d.grp && d.open ? `<div class="card"><h2>${esc(d.grp)} 길드 분배 기록</h2>
@@ -133,35 +133,44 @@
   }
 
   // ---------- 골든멤버 (점수 × 가중치) · 기타누락자 (그 회차 분배에서 빠짐) — 연합장부 · 길드장부 같이 씀 ----------
+  // 골든멤버 = 이름 · 가중치 · 세비 (사용자 결정 12/09). 가중치 빈칸 = 규칙(없으면 1), 0 = 몫 없이 세비만. 세비 = 정액(빈칸 0)
   function goldenCard(list, members, scope) {
-    return `<div class="card"><h2>⭐ 골든멤버 <span class="muted small">(이름 · 가중치 — 그 사람 점수에 곱함, 1 = 보통)</span></h2>
-      ${list.map((x) => `<div class="row"><span style="min-width:9em">${esc(x.name)}</span>
-          <input type="number" class="gm-w" data-uid="${esc(x.user_id)}" min="0" max="100" step="0.1" value="${num(x.weight)}" style="width:6em">
-          <button class="gm-del" data-uid="${esc(x.user_id)}">−</button></div>`).join("") || `<p class="muted small">없음</p>`}
+    const wv = (w) => (w == null ? "" : num(w));
+    return `<div class="card"><h2>⭐ 골든멤버 <span class="muted small">(이름 · 가중치 · 세비 — 가중치 빈칸 = 규칙, 0 = 몫 없이 세비만 · 세비 = 운영진 비용 · 수고비 같은 정액, 공제 다음 몫보다 먼저 줌)</span></h2>
+      ${list.length ? `<table><tr><th>이름</th><th>가중치</th><th>세비</th><th></th></tr>${list.map((x) => `<tr><td>${esc(x.name)}</td>
+          <td><input type="number" class="gm-w" data-uid="${esc(x.user_id)}" min="0" max="100" step="any" value="${wv(x.weight)}" placeholder="규칙" style="width:6em"></td>
+          <td><input type="number" class="gm-fee" data-uid="${esc(x.user_id)}" min="0" step="1" value="${Number(x.fee || 0) ? esc(x.fee) : ""}" placeholder="0" style="width:8em"></td>
+          <td><button class="gm-del" data-uid="${esc(x.user_id)}">−</button></td></tr>`).join("")}</table>` : `<p class="muted small">없음</p>`}
       <div class="row ed-only"><select id="gm-user">${members.filter((m) => !list.some((x) => x.user_id === m.user_id))
         .map((m) => `<option value="${esc(m.user_id)}">${esc(m.name)}${m.grp ? ` (${esc(m.grp)})` : ""}</option>`).join("")}</select>
-        <input type="number" id="gm-w" min="0" max="100" step="0.1" value="1.5" style="width:6em"><button id="gm-add">+ 골든멤버</button></div>
+        가중치 <input type="number" id="gm-w" min="0" max="100" step="any" placeholder="규칙" style="width:6em">
+        세비 <input type="number" id="gm-fee" min="0" step="1" placeholder="0" style="width:8em"><button id="gm-add">+ 골든멤버</button></div>
     </div>`;
   }
   function bindGolden(box, rpc, again, scope) {
-    const set = async (uid, w) => { await rpc("div_golden_set", { sc_: scope, uid, w_: w }); again(); };
-    box.querySelectorAll(".gm-w").forEach((x) => (x.onchange = () => {
-      const w = Number(x.value);
-      if (!(w >= 0 && w <= 100)) return window.BELLA_WEB.toast("가중치는 0~100", true);
-      set(x.dataset.uid, w);
-    }));
-    box.querySelectorAll(".gm-del").forEach((b) => (b.onclick = () => set(b.dataset.uid, null)));
+    const toast = window.BELLA_WEB.toast;
+    // 칸 읽기: 가중치 빈칸 = null(규칙), 세비 빈칸 = 0
+    const read = (wEl, fEl) => {
+      const w = wEl.value === "" ? null : Number(wEl.value), f = fEl.value === "" ? 0 : Number(fEl.value);
+      if (w != null && !(w >= 0 && w <= 100)) { toast("가중치는 0~100 (빈칸 = 규칙)", true); return null; }
+      if (!(Number.isInteger(f) && f >= 0)) { toast("세비는 0 이상 정수", true); return null; }
+      return { w_: w, fee_: f };
+    };
+    const save = async (uid, v) => { await rpc("div_golden_save", { sc_: scope, uid, ...v }); again(); };
+    const row = (uid) => [box.querySelector(`.gm-w[data-uid="${uid}"]`), box.querySelector(`.gm-fee[data-uid="${uid}"]`)];
+    box.querySelectorAll(".gm-w, .gm-fee").forEach((x) => (x.onchange = () => { const v = read(...row(x.dataset.uid)); if (v) save(x.dataset.uid, v); }));
+    box.querySelectorAll(".gm-del").forEach((b) => (b.onclick = async () => { await rpc("div_golden_set", { sc_: scope, uid: b.dataset.del || b.dataset.uid, w_: null }); again(); }));
     const add = box.querySelector("#gm-add");
     if (add) add.onclick = () => {
-      const uid = box.querySelector("#gm-user").value, w = Number(box.querySelector("#gm-w").value);
+      const uid = box.querySelector("#gm-user").value;
       if (!uid) return;
-      if (!(w >= 0 && w <= 100)) return window.BELLA_WEB.toast("가중치는 0~100", true);
-      set(uid, w);
+      const v = read(box.querySelector("#gm-w"), box.querySelector("#gm-fee"));
+      if (v) save(uid, v);
     };
   }
   function missingCard(list, members, draft) {
-    return `<div class="card"><h2>기타누락자 <span class="muted small">(이 회차 분배에서 빠지는 사람)</span></h2>
-      ${list.map((x) => `<div class="row">${esc(x.name)}${x.memo ? ` <span class="muted small">— ${esc(x.memo)}</span>` : ""}
+    return `<div class="card"><h2>기타누락자 <span class="muted small">(이 회차 분배에서 빠지는 사람 — 세비도 없음)</span></h2>
+      ${list.map((x) => `<div class="row">${esc(x.name)} <span class="muted small">— 세비 없음</span>${x.memo ? ` <span class="muted small">— ${esc(x.memo)}</span>` : ""}
           ${draft ? `<button class="ms-del" data-uid="${esc(x.user_id)}">−</button>` : ""}</div>`).join("") || `<p class="muted small">없음</p>`}
       ${draft ? `<div class="row ed-only"><select id="ms-user">${members.filter((m) => !list.some((x) => x.user_id === m.user_id))
           .map((m) => `<option value="${esc(m.user_id)}">${esc(m.name)}${m.grp ? ` (${esc(m.grp)})` : ""}</option>`).join("")}</select>
@@ -181,26 +190,26 @@
     if (ui.logGrp === undefined || !opts.some(([k]) => k === ui.logGrp)) ui.logGrp = opts[0] ? opts[0][0] : "";
     const rows = await rpc("div_lognote_get", { gp: ui.logGrp || null, lim: 300 });
     // 내용 칸: 바뀐 값만 "이름: 전 → 후". 기록 자체엔 행 전부가 남지만 화면엔 군더더기 열(번호 · 서버 id · 만든 시각 등)은 뺌
-    const HIDE = new Set(["id", "practice", "guild_id", "created_at", "created_by", "updated_at", "updated_by", "by_user", "at", "round_id", "g_round_id", "union_round_id"]);
-    const val = (v) => v == null || v === "" ? "∅" : Array.isArray(v)
+    const HIDE = new Set(["id", "practice", "guild_id", "created_at", "created_by", "updated_at", "updated_by", "by_user", "at", "round_id", "g_round_id", "union_round_id", "people_snap"]);
+    const val = (v, k) => (k === "growth" || k === "growth_rule") && v && typeof v === "object" ? ruleText(v) : v == null || v === "" ? "∅" : Array.isArray(v)
       ? (v.length && typeof v[0] === "object" ? `${v.length}건` : v.join(", ") || "∅")
       : typeof v === "object" ? JSON.stringify(v) : String(v);
-    const LBL = { grp: "길드", name: "이름", user_id: "디스코드 id", role: "권한", scope: "목록", weight: "가중치", memo: "메모", note: "메모",
+    const LBL = { grp: "길드", name: "이름", user_id: "디스코드 id", role: "권한", scope: "목록", weight: "가중치", fee: "세비", share: "몫", fee_total: "세비 합", pool: "세비 뒤 나눌 돈", short: "모자란 돈", memo: "메모", note: "메모",
       kind: "항목", amount: "금액", boss: "보스", from_at: "시작", to_at: "끝", method: "방식", target_grp: "받는 길드", status: "상태",
       net: "분배 대상 합", remainder: "남은 양", shares: "몫", extra: "길드 수입", received: "받은 몫", bosses: "보스", approve: "결정 방식",
       deductions: "공제", remainder_to_fund: "남은 양 운영비로", deduct_total: "공제 합", distributable: "분배액", base: "받은 몫 + 길드 수입",
       total_score: "점수 합", rows: "받는 사람", yes: "찬성", kinds: "연합 수입 항목", union_bosses: "연합 보스", union_grps: "연합 길드",
       rotation: "주간 순번", beta_grps: "길드장부 베타", voter_ids: "투표할 운영진",
-      member_open: "길드원 공개", open_by_officer: "운영진도 공개 스위치", practice: "연습" };
+      member_open: "길드원 공개", open_by_officer: "운영진도 공개 스위치", practice: "연습", growth: "성장도 규칙", growth_rule: "성장도 규칙" };
     const line = (k, t) => `<div><b>${esc(LBL[k] || k)}</b>: ${t}</div>`;
     const diff = (b, a) => {
       const obj = (x) => x && typeof x === "object" && !Array.isArray(x);
       if (!obj(b) && !obj(a)) return `${b == null ? "" : esc(val(b))}${b != null && a != null ? " → " : ""}${a == null ? "" : esc(val(a))}`;
       const keys = [...new Set([...Object.keys(b || {}), ...Object.keys(a || {})])].filter((k) => !HIDE.has(k));
       if (b && a) return keys.filter((k) => JSON.stringify(b[k]) !== JSON.stringify(a[k]))
-        .map((k) => line(k, `${esc(val(b[k]))} → ${esc(val(a[k]))}`)).join("") || `<span class="muted small">바뀐 값 없음</span>`;
+        .map((k) => line(k, `${esc(val(b[k], k))} → ${esc(val(a[k], k))}`)).join("") || `<span class="muted small">바뀐 값 없음</span>`;
       const x = a || b;
-      return (a ? "" : `<div class="muted small">지운 것</div>`) + keys.filter((k) => x[k] != null && x[k] !== "").map((k) => line(k, esc(val(x[k])))).join("");
+      return (a ? "" : `<div class="muted small">지운 것</div>`) + keys.filter((k) => x[k] != null && x[k] !== "").map((k) => line(k, esc(val(x[k], k)))).join("");
     };
     box.innerHTML = `<div class="card"><h2>📒 로그노트 <span class="muted small">(누가 언제 무엇을 바꿨는지 — 고치거나 지울 수 없어요)</span></h2>
       ${opts.length > 1 ? `<div class="row">${opts.map(([k, t]) => `<button data-lg="${esc(k)}" class="${ui.logGrp === k ? "primary" : ""}">${esc(t)}</button>`).join("")}</div>` : ""}
@@ -211,73 +220,81 @@
     box.querySelectorAll("[data-lg]").forEach((b) => (b.onclick = () => { ui.logGrp = b.dataset.lg; again(); }));
   }
 
-  // ---------- 연합장부 (수퍼바이저) ----------
-  async function unionView(box, rpc, again) {
-    const [u, rounds] = await Promise.all([rpc("div_union_get"), rpc("div_round_list")]);
-    const cur = { kinds: u.kinds.map((k) => ({ ...k })), union_bosses: [...u.union_bosses], rotation: [...u.rotation],
-                  union_grps: [...u.union_grps], beta_grps: [...u.beta_grps] };
-    const grps = u.grps;
+  // ---------- 성장도 가중치 (사용자 결정 12/09) ----------
+  // 성장률 = (현재 전투력 − 이전 전투력) ÷ 이전 전투력. 규칙은 장부마다: 없음 / 퍼센트 방식 / 등수 방식. 숫자는 장부 맡은 사람이 넣음 (기본값 없음)
+  const SRC = { golden: "수동 · 골든멤버", rule: "규칙", na: "비교 불가", nodata: "기록 없음", none: "" };
+  const pctOf = (r) => (r == null ? "비교 불가" : `${(Number(r) * 100).toFixed(1)}%`);
+  function ruleText(g) {
+    if (!g || !g.mode || g.mode === "none") return "없음";
+    const st = g.steps || [];
+    const pw = g.basis === "power";
+    return `${pw ? "전투력" : "성장률"} · ${g.mode === "pct" ? "구간" : "등수"} — ` + st.map((s, i) => (i === st.length - 1 ? `나머지 ×${num(s.w)}`
+      : g.mode === "pct" ? (pw ? `전투력 ${won(s.lt)} 미만 ×${num(s.w)}` : `성장률 ${num(s.lt)}% 미만 ×${num(s.w)}`) : `${s.to}등까지 ×${num(s.w)}`)).join(" · ");
+  }
+  // 규칙 칸: el 안에서만 다시 그림. save(rule) = 저장 함수
+  function mountGrowth(el, rule, editable, save, note) {
+    const tail = `성장률: 기록이 하나뿐이거나 없으면 가중치 1 (비교 불가) · 전투력: 기록이 없으면 가중치 1 (기록 없음) · 골든멤버 가중치를 넣은 사람은 그 값이 먼저${note ? ` · ${note}` : ""}`;
+    if (!editable) {
+      el.innerHTML = `<div class="card"><h2>📈 가중치 규칙 (성장도)</h2><p>${esc(ruleText(rule))}</p><p class="muted small">${esc(tail)}</p></div>`;
+      return;
+    }
+    const key = (m) => (m === "pct" ? "lt" : "to");
+    const blank = () => [{ lim: "", w: "" }, { lim: "", w: "" }];
+    const st = { mode: (rule && rule.mode) || "none", basis: (rule && rule.basis) || "growth",
+                 rows: ((rule && rule.steps) || []).map((s) => ({ lim: s.lt ?? s.to ?? "", w: s.w ?? "" })) };
     const draw = (msg) => {
-      box.innerHTML = `
-      <div class="card"><h2>🤝 연합장부 설정${u.can_edit ? "" : ` <span class="muted small">(보기만 — 고치는 건 수퍼바이저)</span>`}</h2>
-        <h3>연합 수입 항목 <span class="muted small">(끄면 기록은 남고 분배 합계에서 빠짐)</span></h3>
-        <div>${cur.kinds.map((k, i) => `<div class="row"><input class="dk-name" data-i="${i}" value="${esc(k.name)}" maxlength="20" style="width:9em">
-            <label class="chk"><input type="checkbox" class="dk-on" data-i="${i}" ${k.on ? "checked" : ""}> 연합장부에 넣기</label>
-            <button class="dk-del" data-i="${i}">−</button></div>`).join("")}
-          <button id="dk-add">+ 항목</button></div>
-        <h3>연합 길드 구성 <span class="muted small">(안 고르면 서버의 모든 길드)</span></h3>
-        <div class="members">${grps.map((g) => `<label class="chk"><input type="checkbox" class="dg-union" value="${esc(g)}" ${cur.union_grps.includes(g) ? "checked" : ""}> ${esc(g)}</label>`).join("")}</div>
-        <h3>연합 보스 <span class="muted small">(연합 출석으로 세는 보스 — 순번 말고 다른 방식은 이 보스 출석만 셈)</span></h3>
-        <div class="members">${u.bosses.map((b) => `<label class="chk"><input type="checkbox" class="du-boss" value="${esc(b.name)}" ${cur.union_bosses.includes(b.name) ? "checked" : ""}> ${esc(b.label)}</label>`).join("")}</div>
-        <h3>주간 순번</h3>
-        <div>${cur.rotation.map((g, i) => `<div class="row"><b>${i + 1}.</b> ${esc(g)}
-            <button class="dr-up" data-i="${i}" ${i ? "" : "disabled"}>↑</button><button class="dr-down" data-i="${i}" ${i < cur.rotation.length - 1 ? "" : "disabled"}>↓</button>
-            <button class="dr-del" data-i="${i}">−</button></div>`).join("") || `<p class="muted small">순번 없음</p>`}
-          <div class="row"><select id="dr-pick">${grps.filter((g) => !cur.rotation.includes(g)).map((g) => `<option>${esc(g)}</option>`).join("")}</select><button id="dr-add">+ 순번에 넣기</button></div></div>
-        <h3>길드장부 여는 길드 <span class="muted small">(베타)</span></h3>
-        <div class="members">${grps.map((g) => `<label class="chk"><input type="checkbox" class="db-grp" value="${esc(g)}" ${cur.beta_grps.includes(g) ? "checked" : ""}> ${esc(g)}</label>`).join("")}</div>
-        <p class="row"><button id="du-save" class="primary">저장</button><span class="muted small">${esc(msg || "")}</span></p>
-      </div>
-      ${goldenCard(u.golden || [], u.members || [], "union")}
-      <div class="card"><h2>연합 회차</h2>
-        <p class="ed-only"><button id="dn-new" class="primary">+ 새 회차</button> <button id="dn-prac">+ 연습 회차</button>
-          <span class="muted small">처음이면 연습 회차로 따라 해 보세요</span></p>
-        ${rounds.length ? `<table><tr><th>기간</th><th>방식</th><th>받는 길드</th><th>수입</th><th>상태</th><th></th></tr>
-          ${rounds.map((r) => `<tr><td>${esc(span(r.from_at, r.to_at))}${PR(r.practice)}</td><td>${METHOD[r.method]}</td><td>${esc(r.target_grp || "")}</td>
-            <td>${won(r.income)}</td><td>${STATUS[r.status]}</td><td><button data-open="${r.id}">열기</button></td></tr>`).join("")}</table>`
-          : `<p class="muted small">아직 회차가 없어요.</p>`}
-      </div>`;
-      const all = (sel) => [...box.querySelectorAll(sel)];
+      const last = st.rows.length - 1;
+      const pw = st.basis === "power";
+      el.innerHTML = `<div class="card"><h2>📈 가중치 규칙</h2>
+        <div class="row"><b>기준</b> ${[["growth", "성장률"], ["power", "전투력"]].map(([m, t]) =>
+          `<label class="chk"><input type="radio" name="gw-basis" value="${m}" ${st.basis === m ? "checked" : ""} ${st.mode === "none" ? "disabled" : ""}> ${t}</label>`).join("")}
+          <span class="muted small">${pw ? "회차 끝까지 가장 최근 기록의 현재 전투력 (지고 있을 때 — 지금 센 사람 위주)" : "(현재 전투력 − 이전 전투력) ÷ 이전 전투력 (이전 = 회차 시작 직전 기록)"}</span></div>
+        <div class="row"><b>방식</b> ${[["none", "없음"], ["pct", "구간"], ["rank", "등수"]].map(([m, t]) =>
+          `<label class="chk"><input type="radio" name="gw-mode" value="${m}" ${st.mode === m ? "checked" : ""}> ${t}</label>`).join("")}</div>
+        ${st.mode === "none" ? `<p class="muted small">모두 가중치 1 (골든멤버는 그 값)</p>` : st.rows.map((r, i) => `<div class="row">${i === last
+            ? `<span>나머지</span>`
+            : st.mode === "pct"
+              ? (pw ? `<span>전투력</span> <input class="gw-lim" data-i="${i}" type="number" min="0" step="1" value="${esc(r.lim)}" style="width:9em"> <span>미만</span>`
+                    : `<span>성장률</span> <input class="gw-lim" data-i="${i}" type="number" step="any" value="${esc(r.lim)}" style="width:6em"> <span>% 미만</span>`)
+              : `<input class="gw-lim" data-i="${i}" type="number" min="1" step="1" value="${esc(r.lim)}" style="width:5em"> <span>등까지</span>`}
+            → 가중치 <input class="gw-w" data-i="${i}" type="number" min="0" max="100" step="any" value="${esc(r.w)}" style="width:6em">
+            ${i === last ? "" : `<button class="gw-del" data-i="${i}">−</button>`}</div>`).join("")}
+        ${st.mode === "none" ? "" : `<p><button id="gw-add">+ 구간</button> <span class="muted small">${st.mode === "pct" ? `위에서부터 ${pw ? "전투력" : "성장률"}이 작은 구간` : `위에서부터 1등 쪽 (${pw ? "전투력" : "성장률"} 높은 순)`}</span></p>`}
+        <p class="row"><button id="gw-save" class="primary">규칙 저장</button><span class="muted small">${esc(msg || "")}</span></p>
+        <p class="muted small">${esc(tail)}</p></div>`;
+      const all = (s) => [...el.querySelectorAll(s)];
       const sync = () => {
-        all(".dk-name").forEach((x) => (cur.kinds[x.dataset.i].name = x.value));
-        all(".dk-on").forEach((x) => (cur.kinds[x.dataset.i].on = x.checked));
-        cur.union_bosses = all(".du-boss").filter((x) => x.checked).map((x) => x.value);
-        cur.beta_grps = all(".db-grp").filter((x) => x.checked).map((x) => x.value);
-        cur.union_grps = all(".dg-union").filter((x) => x.checked).map((x) => x.value);
+        all(".gw-lim").forEach((x) => (st.rows[x.dataset.i].lim = x.value));
+        all(".gw-w").forEach((x) => (st.rows[x.dataset.i].w = x.value));
       };
-      const redo = (fn) => () => { sync(); fn(); draw("바꾼 것이 있어요 — 저장해야 들어가요"); };
-      box.querySelector("#dk-add").onclick = redo(() => cur.kinds.push({ name: "", on: true }));
-      all(".dk-del").forEach((b) => (b.onclick = redo(() => cur.kinds.splice(+b.dataset.i, 1))));
-      all(".dr-up").forEach((b) => (b.onclick = redo(() => { const i = +b.dataset.i; [cur.rotation[i - 1], cur.rotation[i]] = [cur.rotation[i], cur.rotation[i - 1]]; })));
-      all(".dr-down").forEach((b) => (b.onclick = redo(() => { const i = +b.dataset.i; [cur.rotation[i + 1], cur.rotation[i]] = [cur.rotation[i], cur.rotation[i + 1]]; })));
-      all(".dr-del").forEach((b) => (b.onclick = redo(() => cur.rotation.splice(+b.dataset.i, 1))));
-      box.querySelector("#dr-add").onclick = redo(() => { const g = box.querySelector("#dr-pick").value; if (g) cur.rotation.push(g); });
-      box.querySelector("#du-save").onclick = async () => {
+      const redo = (fn) => () => { sync(); fn(); draw("바꾼 것이 있어요 — 「규칙 저장」을 눌러야 들어가요"); };
+      all("[name=gw-mode]").forEach((x) => (x.onchange = redo(() => { st.mode = x.value; st.rows = x.value === "none" ? [] : blank(); })));
+      all("[name=gw-basis]").forEach((x) => (x.onchange = redo(() => { st.basis = x.value; if (st.mode === "pct") st.rows = blank(); })));
+      const add = el.querySelector("#gw-add");
+      if (add) add.onclick = redo(() => st.rows.splice(st.rows.length - 1, 0, { lim: "", w: "" }));
+      all(".gw-del").forEach((b) => (b.onclick = redo(() => st.rows.splice(+b.dataset.i, 1))));
+      el.querySelector("#gw-save").onclick = async () => {
         sync();
-        await rpc("div_union_set", { cfg: cur });
-        window.BELLA_WEB.toast("연합장부 설정을 저장했어요"); again();
+        const n = st.rows.length;
+        if (st.mode !== "none" && st.rows.some((r, i) => String(r.w) === "" || (i < n - 1 && String(r.lim) === "")))
+          return window.BELLA_WEB.toast("빈 칸을 채우세요 — 숫자는 직접 넣어요", true);
+        await save(st.mode === "none" ? { mode: "none" }
+          : { basis: st.basis, mode: st.mode, steps: st.rows.map((r, i) => ({ [key(st.mode)]: i === n - 1 ? null : Number(r.lim), w: Number(r.w) })) });
       };
-      const newRound = (practice) => async () => {
-        const seg = await thisWeek();
-        ui.rid = await rpc("div_round_save", { rid: null, cfg: { from_at: seg.s, to_at: seg.e, method: "rotation", note: "", practice } }); again();
-      };
-      box.querySelector("#dn-new").onclick = newRound(false);
-      box.querySelector("#dn-prac").onclick = newRound(true);
-      all("[data-open]").forEach((b) => (b.onclick = () => { ui.rid = b.dataset.open; again(); }));
-      bindGolden(box, rpc, again, "union");
-      if (!u.can_edit) lock(box);
     };
     draw();
+  }
+  // 사람마다: 이전 · 현재 전투력, 성장률, 가중치(규칙인지 수동인지), 점수 × 가중치, 몫
+  function peopleTable(rows, opt) {
+    if (!rows || !rows.length) return `<p class="muted small">점수 있는 사람이 없어요.</p>`;
+    return `<table><tr><th>이름</th>${opt.grp ? "<th>길드</th>" : ""}<th>이전 전투력</th><th>현재 전투력</th><th>성장률</th><th>가중치</th><th>점수 × 가중치</th>${opt.amount ? "<th>세비 + 몫 = 받는 돈</th>" : opt.fee ? "<th>세비 (직접 받음)</th>" : ""}</tr>
+      ${rows.map((x) => `<tr class="${x.missing ? "muted" : ""}"><td>${esc(x.name)}${x.char && x.char !== x.name ? ` <span class="muted small">${esc(x.char)}</span>` : ""}${x.missing ? ` <span class="small">(기타누락자 — 세비 없음)</span>` : ""}</td>
+        ${opt.grp ? `<td>${esc(x.grp || "")}</td>` : ""}
+        <td>${x.prev == null ? "" : won(x.prev)}</td><td>${x.cur == null ? "" : won(x.cur)}</td>
+        <td>${x.src === "nodata" ? "기록 없음" : x.src || x.prev != null || x.cur != null ? pctOf(x.rate) : ""}</td>
+        <td>×${num(x.weight)}${SRC[x.src] ? ` <span class="muted small">(${SRC[x.src]})</span>` : ""}</td>
+        <td>${x.raw == null ? `<b>${num(x.score)}</b>` : `${num(x.raw)} × ${num(x.weight)} = <b>${num(x.score)}</b>`}</td>
+        ${opt.amount ? `<td>${x.fee != null ? `${won(x.fee)} + ${won(x.share)} = ` : ""}<b>${won(x.amount)}</b></td>` : opt.fee ? `<td>${Number(x.fee) ? won(x.fee) : ""}</td>` : ""}</tr>`).join("")}</table>`;
   }
 
   // 지금 출석 구간 (app.js segmentsOf 가 있으면 그것 — 출석 탭과 같은 7일 구간), 없으면 오늘부터 7일
@@ -303,76 +320,195 @@
     if (!f || !t) throw new Error("기간을 고르세요");
     return { from_at: dayIso(f), to_at: dayIso(addDay(t, 1)) };
   };
+  // 설정 접기: 다시 그려도 열린 채로
+  const fold = (id, title, inner) => `<details id="${id}" class="card" ${ui.open && ui.open[id] ? "open" : ""}><summary><b>${title}</b></summary>${inner}</details>`;
+  const bindFold = (box) => box.querySelectorAll("details[id]").forEach((x) => (x.ontoggle = () => { (ui.open ||= {})[x.id] = x.open; }));
 
-  async function unionRound(box, rpc, again) {
-    const [d, u] = await Promise.all([rpc("div_round_get", { rid: ui.rid }), rpc("div_union_get")]);
-    const r = d.round, draft = r.status === "draft";
-    box.innerHTML = `${r.practice && u.can_edit ? guide(draft ? (d.income.length ? 4 : 3) : 5) : ""}
-      <div class="card"><p><button id="dv-back">← 연합 회차 목록</button></p>
-        <h2>연합 회차 · ${STATUS[r.status]}${PR(r.practice)}</h2>
-        <div class="row">${periodInputs(r, draft)}</div>
-        <div class="row"><b>분배 방식</b> <select id="dp-method" ${draft ? "" : "disabled"}>${Object.entries(METHOD).map(([k, t]) => `<option value="${k}" ${r.method === k ? "selected" : ""}>${t}</option>`).join("")}</select>
-          <span class="muted small">${esc(METHOD_HELP[r.method])}</span></div>
-        ${r.method === "rotation" ? `<div class="row"><b>받는 길드</b> <select id="dp-target" ${draft ? "" : "disabled"}>${u.grps.map((g) => `<option ${r.target_grp === g ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>
-          <span class="muted small">순번상 다음: ${esc(d.next_turn || "순번 없음")} — 건너뛰려면 다른 길드를 고르세요</span></div>` : ""}
-        <div class="row"><b>메모</b> <input id="dp-note" value="${esc(r.note)}" maxlength="200" style="width:20em" ${draft ? "" : "disabled"}></div>
-        ${draft ? `<p class="row"><button id="dp-save" class="primary">저장</button></p>` : ""}
-      </div>
-      <div class="card"><h2>수입</h2>
+  // ---------- 연합장부 ----------
+  // 맨 위 = 지금 분배: [기간] [항목 · 금액] [가중치 규칙] → 바로 아래 계산 결과. 회차를 따로 만들 필요 없음
+  // (처음 금액을 넣을 때 초안이 저절로 생기고, 확정하면 그 내용이 회차로 남음). 설정 · 골든멤버 · 지난 회차는 아래로 접어 둠.
+  async function unionView(box, rpc, again) {
+    const [u, rounds] = await Promise.all([rpc("div_union_get"), rpc("div_round_list")]);
+    const rid = ui.rid || (rounds.find((x) => x.status === "draft" && !x.practice) || {}).id || null;
+    const d = rid ? await rpc("div_round_get", { rid }) : null;
+    const r = d ? d.round : null, draft = !r || r.status === "draft", ed = !!u.can_edit;
+    if (!r && !ui.blank) { const seg = await thisWeek(); ui.blank = { from_at: seg.s, to_at: seg.e, method: "rotation", target_grp: "", note: "" }; }
+    const f = r || ui.blank;
+    const cur = { kinds: u.kinds.map((k) => ({ ...k })), union_bosses: [...u.union_bosses], rotation: [...u.rotation],
+                  union_grps: [...u.union_grps], beta_grps: [...u.beta_grps] };
+    const grps = u.grps;
+    const draw = (msg) => {
+      const shares = d ? d.shares : [];
+      box.innerHTML = `${r && r.practice && ed ? guide(draft ? (d.income.length ? 4 : 3) : 5) : ""}
+      <div class="card"><h2>🤝 연합장부 · ${r ? `${r.practice ? "연습 회차" : draft ? "이번 분배" : "지난 회차"} · ${STATUS[r.status]}` : "이번 분배"}${PR(r && r.practice)}${ed ? "" : ` <span class="muted small">(보기만 — 고치는 건 수퍼바이저)</span>`}</h2>
+        ${ui.rid ? `<p><button id="dv-back">← 이번 분배로</button></p>` : ""}
+        <div class="row">${periodInputs(f, draft)}</div>
+        <div class="row"><b>분배 방식</b> <select id="dp-method" ${draft ? "" : "disabled"}>${Object.entries(METHOD).map(([k, t]) => `<option value="${k}" ${f.method === k ? "selected" : ""}>${t}</option>`).join("")}</select>
+          <span class="muted small">${esc(METHOD_HELP[f.method])}</span></div>
+        ${f.method === "rotation" ? `<div class="row"><b>받는 길드</b> <select id="dp-target" ${draft ? "" : "disabled"}>${r ? "" : `<option value="">순번상 다음 길드</option>`}${grps.map((g) => `<option ${f.target_grp === g ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>
+          ${d ? `<span class="muted small">순번상 다음: ${esc(d.next_turn || "순번 없음")} — 건너뛰려면 다른 길드를 고르세요</span>` : ""}</div>` : ""}
+        <div class="row"><b>메모</b> <input id="dp-note" value="${esc(f.note)}" maxlength="200" style="width:20em" ${draft ? "" : "disabled"}></div>
+        <h3>항목 · 금액</h3>
         <table><tr><th>항목</th><th>금액</th><th>보스</th><th>메모</th><th></th></tr>
-          ${d.income.map((i) => `<tr class="${i.on ? "" : "muted"}"><td>${esc(i.kind)}${i.on ? "" : " (연합장부 제외)"}</td><td>${won(i.amount)}</td><td>${esc(i.boss || "")}</td><td>${esc(i.memo)}</td>
+          ${(d ? d.income : []).map((i) => `<tr class="${i.on ? "" : "muted"}"><td>${esc(i.kind)}${i.on ? "" : " (연합장부 제외)"}</td><td>${won(i.amount)}</td><td>${esc(i.boss || "")}</td><td>${esc(i.memo)}</td>
             <td>${draft ? `<button data-idel="${i.id}">−</button>` : ""}</td></tr>`).join("")}
           ${draft ? `<tr class="ed-only"><td><select id="di-kind">${u.kinds.map((k) => `<option>${esc(k.name)}</option>`).join("")}</select></td>
-            <td><input id="di-amt" type="number" min="0" step="1" style="width:9em"></td>
+            <td><input id="di-amt" type="number" min="0" step="1" style="width:9em" placeholder="금액"></td>
             <td><select id="di-boss"><option value="">(없음)</option>${u.bosses.map((b) => `<option value="${esc(b.name)}">${esc(b.label)}</option>`).join("")}</select></td>
-            <td><input id="di-memo" maxlength="200"></td><td><button id="di-add">+</button></td></tr>` : ""}
+            <td><input id="di-memo" maxlength="200"></td><td><button id="di-add" class="primary">+</button></td></tr>` : ""}
         </table>
-        <p>분배 대상 합: <b>${won(d.net)}</b></p>
+        <p>분배 대상 합: <b>${won(d ? d.net : 0)}</b>${d && Number(d.fee_total) ? ` − 세비 합 ${won(d.fee_total)} = 나눌 돈 <b>${won(Math.max(d.net - d.fee_total, 0))}</b>` : ""}</p>
+        ${d && Number(d.short) > 0 ? `<p style="color:#b91c1c"><b>세비 합이 분배 대상 합보다 ${won(d.short)} 많아요 — 확정할 수 없어요.</b> 골든멤버 세비를 줄이거나 금액을 늘리세요.</p>` : ""}
       </div>
-      ${r.method === "rotation" ? "" : missingCard(d.missing || [], d.members || [], draft)}
-      <div class="card"><h2>${draft ? "미리 보기" : "확정 결과"}</h2>
-        ${d.shares.length ? `<table><tr><th>길드</th>${r.method === "common" ? "<th>이름</th>" : ""}<th>점수</th><th>몫</th></tr>
-          ${d.shares.map((s) => `<tr><td>${esc(s.grp)}</td>${r.method === "common" ? `<td>${esc(s.name)}</td>` : ""}<td>${s.score == null ? "" : num(s.score)}</td><td><b>${won(s.amount)}</b></td></tr>`).join("")}</table>
-          ${r.status === "confirmed" ? `<p class="muted small">버리고 남은 양: ${won(r.remainder)}</p>` : ""}`
-          : `<p class="muted small">${r.method === "rotation" ? "받는 길드를 고르세요" : "연합 보스 출석 점수가 없거나 연합 보스를 아직 안 골랐어요"}</p>`}
-        <p class="row">${draft ? `<button id="dp-confirm" class="primary">확정</button>` : ""}${r.status !== "canceled" ? `<button id="dp-cancel">회차 취소</button>` : ""}</p>
-        ${draft && r.method !== "common" ? `<p class="muted small ed-only">확정하면 받은 길드마다 길드 회차 초안이 생겨요.</p>` : ""}
-      </div>`;
-    const $ = (s) => box.querySelector(s);
-    const toast = window.BELLA_WEB.toast;
-    $("#dv-back").onclick = () => { ui.rid = null; again(); };
-    bindMissing(box, rpc, again, "union", r.id);
-    const save = async () => rpc("div_round_save", { rid: r.id, cfg: { ...readPeriod(box), method: $("#dp-method").value,
-      target_grp: $("#dp-target") ? $("#dp-target").value : null, note: $("#dp-note").value } });
-    if (draft) {
-      $("#dp-method").onchange = async () => { await save(); again(); };
-      $("#dp-save").onclick = async () => { await save(); toast("저장했어요"); again(); };
-      $("#di-add").onclick = async () => {
-        const amt = $("#di-amt").value;
-        if (amt === "" || !/^\d+$/.test(amt)) return toast("금액은 0 이상 정수", true);
-        await rpc("div_income_add", { rid: r.id, kind: $("#di-kind").value, amount: Number(amt), boss: $("#di-boss").value || null, memo: $("#di-memo").value });
-        again();
+      <div id="gw-box"></div>
+      <div class="card"><h2>${draft ? "계산 결과 (미리 보기)" : "확정 결과"}</h2>
+        ${!d ? `<p class="muted small">${ed ? "위에 금액을 넣으면 여기 바로 계산이 나와요." : "진행 중인 분배가 없어요."}</p>`
+          : f.method === "common" ? "" : shares.length ? `<table><tr><th>받는 곳</th><th>점수 × 가중치 합</th><th>받는 돈</th></tr>
+            ${shares.map((s) => `<tr><td>${s.user_id ? `${esc(s.name)} <span class="muted small">(세비 · ${esc(s.grp)})</span>` : `${esc(s.grp)} 길드`}</td><td>${s.score == null ? "" : num(s.score)}</td><td><b>${won(s.amount)}</b></td></tr>`).join("")}</table>`
+          : `<p class="muted small">${f.method === "rotation" ? "받는 길드를 고르세요" : "연합 보스 출석 점수가 없거나 연합 보스를 아직 안 골랐어요 (설정에서 체크)"}</p>`}
+        ${d && f.method !== "rotation" ? `<h3>사람마다 <span class="muted small">(연합 보스 점수)</span></h3>${peopleTable(d.people, { grp: true, amount: f.method === "common", fee: true })}` : ""}
+        ${d && r.status === "confirmed" ? `<p class="muted small">버리고 남은 양: ${won(r.remainder)}</p>` : ""}
+        ${d ? `<p class="row">${draft ? `<button id="dp-confirm" class="primary">확정</button>` : ""}${r.status !== "canceled" ? `<button id="dp-cancel">회차 취소</button>` : ""}</p>` : ""}
+        ${d && draft && f.method !== "common" ? `<p class="muted small ed-only">확정하면 이 내용이 회차로 남고, 받은 길드마다 길드장부에 분배가 생겨요.</p>` : ""}
+      </div>
+      ${d ? missingCard(d.missing || [], d.members || [], draft) : ""}
+      ${fold("dv-uset", "⚙️ 연합장부 설정 (수입 항목 · 연합 길드 · 연합 보스 · 주간 순번 · 길드장부)", `
+        <h3>연합 수입 항목 <span class="muted small">(끄면 기록은 남고 분배 합계에서 빠짐)</span></h3>
+        <div>${cur.kinds.map((k, i) => `<div class="row"><input class="dk-name" data-i="${i}" value="${esc(k.name)}" maxlength="20" style="width:9em">
+            <label class="chk"><input type="checkbox" class="dk-on" data-i="${i}" ${k.on ? "checked" : ""}> 연합장부에 넣기</label>
+            <button class="dk-del" data-i="${i}">−</button></div>`).join("")}
+          <button id="dk-add">+ 항목</button></div>
+        <h3>연합 길드 구성 <span class="muted small">(안 고르면 서버의 모든 길드)</span></h3>
+        <div class="members">${grps.map((g) => `<label class="chk"><input type="checkbox" class="dg-union" value="${esc(g)}" ${cur.union_grps.includes(g) ? "checked" : ""}> ${esc(g)}</label>`).join("")}</div>
+        <h3>연합 보스 <span class="muted small">(연합 출석으로 세는 보스 — 순번 말고 다른 방식은 이 보스 출석만 셈)</span></h3>
+        <div class="members">${u.bosses.map((b) => `<label class="chk"><input type="checkbox" class="du-boss" value="${esc(b.name)}" ${cur.union_bosses.includes(b.name) ? "checked" : ""}> ${esc(b.label)}</label>`).join("")}</div>
+        <h3>주간 순번</h3>
+        <div>${cur.rotation.map((g, i) => `<div class="row"><b>${i + 1}.</b> ${esc(g)}
+            <button class="dr-up" data-i="${i}" ${i ? "" : "disabled"}>↑</button><button class="dr-down" data-i="${i}" ${i < cur.rotation.length - 1 ? "" : "disabled"}>↓</button>
+            <button class="dr-del" data-i="${i}">−</button></div>`).join("") || `<p class="muted small">순번 없음</p>`}
+          <div class="row"><select id="dr-pick">${grps.filter((g) => !cur.rotation.includes(g)).map((g) => `<option>${esc(g)}</option>`).join("")}</select><button id="dr-add">+ 순번에 넣기</button></div></div>
+        <h3>길드장부 여는 길드 <span class="muted small">(베타)</span></h3>
+        <div class="members">${grps.map((g) => `<label class="chk"><input type="checkbox" class="db-grp" value="${esc(g)}" ${cur.beta_grps.includes(g) ? "checked" : ""}> ${esc(g)}</label>`).join("")}</div>
+        <p class="row"><button id="du-save" class="primary">설정 저장</button><span class="muted small">${esc(msg || "")}</span></p>`)}
+      ${fold("dv-ugold", "⭐ 골든멤버 (연합장부)", goldenCard(u.golden || [], u.members || [], "union"))}
+      ${fold("dv-urounds", `📜 지난 회차 · 연습 (${rounds.length})`, `
+        <p class="ed-only"><button id="dn-prac">+ 연습 회차</button> <span class="muted small">처음이면 연습 회차로 따라 해 보세요 (진짜 장부에는 안 들어가요)</span></p>
+        ${rounds.length ? `<table><tr><th>기간</th><th>방식</th><th>받는 길드</th><th>수입</th><th>상태</th><th></th></tr>
+          ${rounds.map((x) => `<tr><td>${esc(span(x.from_at, x.to_at))}${PR(x.practice)}</td><td>${METHOD[x.method]}</td><td>${esc(x.target_grp || "")}</td>
+            <td>${won(x.income)}</td><td>${STATUS[x.status]}</td><td><button data-open="${x.id}">열기</button></td></tr>`).join("")}</table>`
+          : `<p class="muted small">아직 회차가 없어요.</p>`}`)}`;
+      const $ = (s) => box.querySelector(s);
+      const all = (sel) => [...box.querySelectorAll(sel)];
+      const toast = window.BELLA_WEB.toast;
+      bindFold(box);
+      mountGrowth($("#gw-box"), r && !draft ? d.growth : u.growth, ed && draft,
+        async (rule) => { await rpc("div_growth_set", { sc_: "union", rule }); toast("가중치 규칙을 저장했어요"); again(); },
+        "주간 순번은 점수를 안 써서 가중치와 관계없어요");
+      if (ui.rid) $("#dv-back").onclick = () => { ui.rid = null; again(); };
+      // 맨 위 입력
+      const form = () => ({ ...readPeriod(box), method: $("#dp-method").value,
+        target_grp: $("#dp-target") ? ($("#dp-target").value || null) : null, note: $("#dp-note").value });
+      const ensure = async () => r ? r.id : rpc("div_round_save", { rid: null, cfg: { ...form(), practice: false } });
+      if (draft && ed) {
+        const keep = async () => {
+          if (r) await rpc("div_round_save", { rid: r.id, cfg: form() });
+          else { const x = form(); ui.blank = { ...x, target_grp: x.target_grp || "" }; }
+          again();
+        };
+        ["#dp-from", "#dp-to", "#dp-method", "#dp-note"].forEach((s) => ($(s).onchange = keep));
+        if ($("#dp-target")) $("#dp-target").onchange = keep;
+        $("#di-add").onclick = async () => {
+          const amt = $("#di-amt").value;
+          if (amt === "" || !/^\d+$/.test(amt)) return toast("금액은 0 이상 정수", true);
+          const id = await ensure();
+          await rpc("div_income_add", { rid: id, kind: $("#di-kind").value, amount: Number(amt), boss: $("#di-boss").value || null, memo: $("#di-memo").value });
+          again();
+        };
+        all("[data-idel]").forEach((b) => (b.onclick = async () => { await rpc("div_income_del", { iid: b.dataset.idel }); again(); }));
+        if (d) {
+          bindMissing(box, rpc, again, "union", r.id);
+          $("#dp-confirm").onclick = async () => {
+            if (!confirm("확정하면 이 분배가 회차로 고정돼요 (그 시점 전투력 · 성장률 · 가중치도). 확정할까요?")) return;
+            await rpc("div_round_save", { rid: r.id, cfg: form() }); await rpc("div_round_confirm", { rid: r.id });
+            ui.rid = null; ui.blank = null; toast("확정했어요"); again();
+          };
+        }
+      }
+      if ($("#dp-cancel")) $("#dp-cancel").onclick = async () => {
+        if (!confirm("이 연합 회차를 취소할까요? (초안 길드 회차도 같이 취소)")) return;
+        await rpc("div_round_cancel", { rid: r.id }); ui.rid = null; toast("취소했어요"); again();
       };
-      box.querySelectorAll("[data-idel]").forEach((b) => (b.onclick = async () => { await rpc("div_income_del", { iid: b.dataset.idel }); again(); }));
-      $("#dp-confirm").onclick = async () => {
-        if (!confirm("확정하면 이 회차 몫이 고정돼요. 확정할까요?")) return;
-        await save(); await rpc("div_round_confirm", { rid: r.id }); toast("확정했어요"); again();
+      // 설정
+      const sync = () => {
+        all(".dk-name").forEach((x) => (cur.kinds[x.dataset.i].name = x.value));
+        all(".dk-on").forEach((x) => (cur.kinds[x.dataset.i].on = x.checked));
+        cur.union_bosses = all(".du-boss").filter((x) => x.checked).map((x) => x.value);
+        cur.beta_grps = all(".db-grp").filter((x) => x.checked).map((x) => x.value);
+        cur.union_grps = all(".dg-union").filter((x) => x.checked).map((x) => x.value);
       };
-    }
-    if ($("#dp-cancel")) $("#dp-cancel").onclick = async () => {
-      if (!confirm("이 연합 회차를 취소할까요? (초안 길드 회차도 같이 취소)")) return;
-      await rpc("div_round_cancel", { rid: r.id }); toast("취소했어요"); again();
+      const redo = (fn) => () => { sync(); fn(); draw("바꾼 것이 있어요 — 「설정 저장」을 눌러야 들어가요"); };
+      $("#dk-add").onclick = redo(() => cur.kinds.push({ name: "", on: true }));
+      all(".dk-del").forEach((b) => (b.onclick = redo(() => cur.kinds.splice(+b.dataset.i, 1))));
+      all(".dr-up").forEach((b) => (b.onclick = redo(() => { const i = +b.dataset.i; [cur.rotation[i - 1], cur.rotation[i]] = [cur.rotation[i], cur.rotation[i - 1]]; })));
+      all(".dr-down").forEach((b) => (b.onclick = redo(() => { const i = +b.dataset.i; [cur.rotation[i + 1], cur.rotation[i]] = [cur.rotation[i], cur.rotation[i + 1]]; })));
+      all(".dr-del").forEach((b) => (b.onclick = redo(() => cur.rotation.splice(+b.dataset.i, 1))));
+      $("#dr-add").onclick = redo(() => { const g = $("#dr-pick").value; if (g) cur.rotation.push(g); });
+      $("#du-save").onclick = async () => { sync(); await rpc("div_union_set", { cfg: cur }); toast("연합장부 설정을 저장했어요"); again(); };
+      $("#dn-prac").onclick = async () => {
+        const seg = await thisWeek();
+        ui.rid = await rpc("div_round_save", { rid: null, cfg: { from_at: seg.s, to_at: seg.e, method: "rotation", note: "", practice: true } }); again();
+      };
+      all("[data-open]").forEach((b) => (b.onclick = () => { ui.rid = b.dataset.open; again(); }));
+      bindGolden(box, rpc, again, "union");
+      if (!ed) lock(box);
     };
-    if (!u.can_edit) lock(box);
+    draw();
   }
 
   // ---------- 길드장부 ----------
+  // 맨 위 = 지금 분배: [기간 · 출석 셀 보스] [연합에서 받은 몫 · 길드 자체 수입] [가중치 규칙] → 바로 아래 계산 결과.
+  // 연합 확정으로 생긴 초안이 있으면 그것, 없으면 금액을 넣을 때 초안이 저절로 생김. 설정 · 골든멤버 · 운영비 · 지난 회차는 접어 둠.
   async function guildView(box, rpc, again, grp) {
+    const W = window.BELLA_WEB;
     const d = await rpc("div_guild_get", { gp: grp });
+    const xid = ui.rid || (d.rounds.find((x) => x.status === "draft" && !x.practice) || {}).id || null;
+    const gr = xid ? await rpc("div_g_get", { gp: grp, xid }) : null;
+    const r = gr ? gr.round : null, c = gr ? gr.calc : null, draft = !r || r.status === "draft", ed = !!d.can_edit;
+    if (!r && (!ui.gblank || ui.gblank.grp !== grp)) { const seg = await thisWeek(); ui.gblank = { grp, from_at: seg.s, to_at: seg.e, bosses: [], extra: "", note: "" }; }
+    const f = r || ui.gblank, sel = f.bosses || [], bosses = d.bosses || [];
     const st = JSON.parse(JSON.stringify(d.settings));
     const draw = (msg) => {
-      box.innerHTML = `
-      <div class="card"><h2>🏰 ${esc(grp)} 길드장부 설정 <span class="muted small">(베타${d.can_edit ? "" : " · 보기만"})</span></h2>
+      box.innerHTML = `${r && r.practice && ed ? guide(r.status === "voting" ? 6 : 5) : ""}
+      <div class="card"><h2>🏰 ${esc(grp)} 길드장부 · ${r ? `${r.practice ? "연습 회차" : draft ? "이번 분배" : "지난 회차"} · ${STATUS[r.status]}${r.status === "voting" ? ` (${APPROVE[r.approve]})` : ""}` : "이번 분배"}${PR(r && r.practice)}
+          <span class="muted small">(베타${ed ? "" : " · 보기만"})</span></h2>
+        ${ui.rid ? `<p><button id="dv-back">← 이번 분배로</button></p>` : ""}
+        <div class="row">${periodInputs(f, draft)}</div>
+        <h3>출석 셀 보스 <span class="muted small">(아무것도 안 고르면 기간 안 출석 전부)</span></h3>
+        <div class="members">${bosses.map((b) => `<label class="chk"><input type="checkbox" class="gb" value="${esc(b.name)}" ${sel.includes(b.name) ? "checked" : ""} ${draft ? "" : "disabled"}> ${esc(b.label)}</label>`).join("")}</div>
+        <h3>항목 · 금액</h3>
+        <div class="row"><b>연합에서 받은 몫</b> ${won(r ? r.received : 0)} <span class="muted small">(연합장부 확정에서 정해짐)</span></div>
+        <div class="row"><b>길드 자체 수입</b> <input id="gr-extra" type="number" min="0" step="1" value="${esc(f.extra)}" placeholder="금액" style="width:9em" ${draft ? "" : "disabled"}></div>
+        <div class="row"><b>메모</b> <input id="gr-note" value="${esc(f.note)}" maxlength="200" style="width:20em" ${draft ? "" : "disabled"}></div>
+      </div>
+      <div id="gw-box"></div>
+      <div class="card"><h2>${draft ? "계산 결과 (미리 보기)" : "몫"}</h2>
+        ${!c ? `<p class="muted small">${ed ? "위에 금액을 넣으면 여기 바로 계산이 나와요." : "진행 중인 분배가 없어요."}</p>` : `
+        <p>받은 몫 + 길드 수입 = <b>${won(c.base)}</b></p>
+        ${(c.deductions || []).map((x) => `<div class="muted">− ${esc(x.name)} ${x.mode === "pct" ? `${num(x.value)}%` : "정액"}: ${won(x.amount)}${x.to_fund ? " (운영비 적립)" : ""}</div>`).join("")}
+        <p>분배액: <b>${won(c.distributable)}</b>${Number(c.fee_total) ? ` − 세비 합 ${won(c.fee_total)} = 나눌 돈 <b>${won(Math.max(c.distributable - c.fee_total, 0))}</b>` : ""} · 버리고 남은 양: ${won(c.remainder)}</p>
+        ${Number(c.short) > 0 ? `<p style="color:#b91c1c"><b>세비 합이 분배액보다 ${won(c.short)} 많아요 — 확정할 수 없어요.</b> 골든멤버 세비를 줄이거나 금액을 늘리세요.</p>` : ""}
+        ${peopleTable((c.rows || []).filter((x) => Number(x.score) > 0 || Number(x.raw) > 0 || Number(x.fee) > 0 || x.missing), { amount: true })}
+        ${r.status === "voting" ? `<h3>운영진 투표 (${APPROVE[r.approve]}) — 대상 ${gr.votes.voters}명</h3>
+          <p>${gr.votes.list.map((x) => `${esc(x.name)}: ${x.yes ? "찬성" : "반대"}`).join(" · ") || `<span class="muted small">아직 없음</span>`}</p>
+          ${gr.votes.can_vote ? `<p class="row"><button data-vote="1" class="${gr.votes.my_vote === true ? "primary" : ""}">찬성</button>
+            <button data-vote="0" class="${gr.votes.my_vote === false ? "primary" : ""}">반대</button></p>` : ""}` : ""}
+        <p class="row">${draft ? `<button id="gr-submit" class="primary">올리기</button>` : ""}
+          ${r.status === "voting" ? `<button id="gr-back">초안으로 되돌리기</button>` : ""}
+          ${draft || r.status === "voting" || (r.practice && r.status === "confirmed") ? `<button id="gr-cancel">회차 취소</button>` : ""}</p>
+        ${draft ? `<p class="muted small ed-only">올리면 몫이 고정돼요 (그 시점 전투력 · 성장률 · 가중치도). 결정 방식이 '운영진 한 명이 확정'이면 바로 확정, 아니면 운영진 투표가 시작돼요.</p>` : ""}`}
+      </div>
+      ${r ? missingCard(gr.missing || [], gr.members || [], draft) : ""}
+      ${fold("dv-gset", "⚙️ 길드장부 설정 (길드원 공개 · 최종 결정 · 공제)", `
         <div class="row"><b>길드원 공개</b> ${d.can_open
           ? `<label class="chk"><input type="checkbox" id="dg-open" ${d.member_open ? "checked" : ""}> 켜면 ${esc(grp)} 길드원도 이 장부와 자기 몫을 봐요</label>`
           : `<span>${d.member_open ? "켬 — 길드원도 봐요" : "끔 — 매니저 · 운영진만 봐요"}</span>
@@ -388,111 +524,90 @@
             <button class="dd-del" data-i="${i}">−</button></div>`).join("") || `<p class="muted small">공제 없음</p>`}
         <p><button id="dd-add">+ 공제 항목</button></p>
         <label class="chk"><input type="checkbox" id="dg-rem" ${st.remainder_to_fund ? "checked" : ""}> 분배 후 남은 양을 운영비에 넣기</label>
-        <p class="row"><button id="dg-save" class="primary">저장</button><span class="muted small">${esc(msg || "")}</span></p>
-      </div>
-      ${goldenCard(d.golden || [], d.members || [], grp)}
-      <div class="card"><h2>운영비 잔고: ${won(d.fund)}</h2>
-        ${d.fund_log.length ? `<table>${d.fund_log.map((f) => `<tr><td>${esc((f.at || "").slice(0, 10))}</td><td>${esc(f.reason)}</td><td>${won(f.delta)}</td></tr>`).join("")}</table>` : `<p class="muted small">기록 없음</p>`}
-      </div>
-      <div class="card"><h2>길드 회차</h2>
-        <p class="ed-only"><button id="dg-new" class="primary">+ 길드 자체 회차</button> <button id="dg-prac">+ 연습 회차</button> <span class="muted small">연합에서 받은 몫은 연합 회차를 확정하면 자동으로 생겨요</span></p>
+        <p class="row"><button id="dg-save" class="primary">설정 저장</button><span class="muted small">${esc(msg || "")}</span></p>`)}
+      ${fold("dv-ggold", `⭐ 골든멤버 (${esc(grp)} 길드장부)`, goldenCard(d.golden || [], d.members || [], grp))}
+      ${fold("dv-gfund", `💰 운영비 잔고: ${won(d.fund)}`,
+        d.fund_log.length ? `<table>${d.fund_log.map((x) => `<tr><td>${esc((x.at || "").slice(0, 10))}</td><td>${esc(x.reason)}</td><td>${won(x.delta)}</td></tr>`).join("")}</table>` : `<p class="muted small">기록 없음</p>`)}
+      ${fold("dv-grounds", `📜 지난 회차 · 연습 (${d.rounds.length})`, `
+        <p class="ed-only"><button id="dg-prac">+ 연습 회차</button> <span class="muted small">연합에서 받은 몫은 연합장부를 확정하면 여기 저절로 생겨요</span></p>
         ${d.rounds.length ? `<table><tr><th>기간</th><th>받은 몫</th><th>길드 수입</th><th>분배액</th><th>상태</th><th></th></tr>
-          ${d.rounds.map((r) => `<tr><td>${esc(span(r.from_at, r.to_at))}${PR(r.practice)}</td><td>${won(r.received)}</td><td>${won(r.extra)}</td><td>${r.distributable == null ? "" : won(r.distributable)}</td>
-            <td>${STATUS[r.status]}</td><td><button data-open="${r.id}">열기</button></td></tr>`).join("")}</table>` : `<p class="muted small">아직 회차가 없어요.</p>`}
-      </div>`;
+          ${d.rounds.map((x) => `<tr><td>${esc(span(x.from_at, x.to_at))}${PR(x.practice)}</td><td>${won(x.received)}</td><td>${won(x.extra)}</td><td>${x.distributable == null ? "" : won(x.distributable)}</td>
+            <td>${STATUS[x.status]}</td><td><button data-open="${x.id}">열기</button></td></tr>`).join("")}</table>` : `<p class="muted small">아직 회차가 없어요.</p>`}`)}`;
+      const $ = (s) => box.querySelector(s);
       const all = (s) => [...box.querySelectorAll(s)];
+      const toast = W.toast;
+      bindFold(box);
+      mountGrowth($("#gw-box"), r && !draft ? c.growth : d.growth, ed && draft,
+        async (rule) => { await rpc("div_growth_set", { sc_: grp, rule }); toast("가중치 규칙을 저장했어요"); again(); });
+      if (ui.rid) $("#dv-back").onclick = () => { ui.rid = null; again(); };
+      // 맨 위 입력
+      const form = () => {
+        const x = $("#gr-extra").value;
+        if (x !== "" && !/^\d+$/.test(x)) throw new Error("길드 수입은 0 이상 정수");
+        return { ...readPeriod(box), bosses: all(".gb").filter((y) => y.checked).map((y) => y.value), extra: Number(x || 0), note: $("#gr-note").value };
+      };
+      if (draft && ed) {
+        const keep = async () => {
+          const x = form();
+          if (r) await rpc("div_g_save", { gp: grp, xid: r.id, cfg: x });
+          else if ($("#gr-extra").value !== "") await rpc("div_g_save", { gp: grp, xid: null, cfg: { ...x, practice: false } });   // 금액을 넣으면 초안이 생김
+          else ui.gblank = { grp, ...x, extra: "" };
+          again();
+        };
+        ["#dp-from", "#dp-to", "#gr-extra", "#gr-note"].forEach((s) => ($(s).onchange = keep));
+        all(".gb").forEach((x) => (x.onchange = keep));
+        if (r) {
+          bindMissing(box, rpc, again, "guild", r.id);
+          $("#gr-submit").onclick = async () => {
+            if (!confirm("올리면 몫이 고정돼요. 올릴까요?")) return;
+            await rpc("div_g_save", { gp: grp, xid: r.id, cfg: form() });
+            const s = await rpc("div_g_submit", { gp: grp, xid: r.id });
+            if (s === "confirmed") { ui.rid = null; ui.gblank = null; }
+            else ui.rid = r.id;                                     // 투표 중인 회차는 계속 보이게
+            toast(s === "confirmed" ? "확정했어요" : "투표를 시작했어요"); again();
+          };
+        }
+      }
+      all("[data-vote]").forEach((b) => (b.onclick = async () => {
+        const s = await rpc("div_vote", { xid: r.id, yes: b.dataset.vote === "1" });
+        toast(s === "confirmed" ? "투표했어요 — 기준을 넘어 확정됐어요" : "투표했어요"); again();
+      }));
+      if ($("#gr-back")) $("#gr-back").onclick = async () => { await rpc("div_g_cancel", { gp: grp, xid: r.id, back_to_draft: true }); again(); };
+      if ($("#gr-cancel")) $("#gr-cancel").onclick = async () => {
+        if (!confirm("이 길드 회차를 취소할까요?")) return;
+        await rpc("div_g_cancel", { gp: grp, xid: r.id, back_to_draft: false }); ui.rid = null; toast("취소했어요"); again();
+      };
+      // 설정
       const sync = () => {
         st.approve = box.querySelector("[name=dg-ap]:checked")?.value || "leader";
-        st.remainder_to_fund = box.querySelector("#dg-rem").checked;
+        st.remainder_to_fund = $("#dg-rem").checked;
         all(".dd-name").forEach((x) => (st.deductions[x.dataset.i].name = x.value));
         all(".dd-mode").forEach((x) => (st.deductions[x.dataset.i].mode = x.value));
         all(".dd-val").forEach((x) => (st.deductions[x.dataset.i].value = Number(x.value || 0)));
         all(".dd-fund").forEach((x) => (st.deductions[x.dataset.i].to_fund = x.checked));
       };
-      const redo = (fn) => () => { sync(); fn(); draw("바꾼 것이 있어요 — 저장해야 들어가요"); };
-      box.querySelector("#dd-add").onclick = redo(() => st.deductions.push({ name: "", mode: "pct", value: 0, to_fund: true }));
+      const redo = (fn) => () => { sync(); fn(); draw("바꾼 것이 있어요 — 「설정 저장」을 눌러야 들어가요"); };
+      $("#dd-add").onclick = redo(() => st.deductions.push({ name: "", mode: "pct", value: 0, to_fund: true }));
       all(".dd-del").forEach((b) => (b.onclick = redo(() => st.deductions.splice(+b.dataset.i, 1))));
-      box.querySelector("#dg-save").onclick = async () => { sync(); await rpc("div_guild_set", { gp: grp, cfg: st }); window.BELLA_WEB.toast("저장했어요"); again(); };
-      const newRound = (practice) => async () => {
+      $("#dg-save").onclick = async () => { sync(); await rpc("div_guild_set", { gp: grp, cfg: st }); toast("저장했어요"); again(); };
+      $("#dg-prac").onclick = async () => {
         const seg = await thisWeek();
-        ui.rid = await rpc("div_g_save", { gp: grp, xid: null, cfg: { from_at: seg.s, to_at: seg.e, bosses: null, extra: practice ? 1000 : 0, note: "", practice } }); again();
+        ui.rid = await rpc("div_g_save", { gp: grp, xid: null, cfg: { from_at: seg.s, to_at: seg.e, bosses: null, extra: 1000, note: "", practice: true } }); again();
       };
-      box.querySelector("#dg-new").onclick = newRound(false);
-      box.querySelector("#dg-prac").onclick = newRound(true);
       all("[data-open]").forEach((b) => (b.onclick = () => { ui.rid = b.dataset.open; again(); }));
       bindGolden(box, rpc, again, grp);
-      const op = box.querySelector("#dg-open");
+      const op = $("#dg-open");
       if (op) op.onchange = async () => {
         await rpc("div_guild_open", { gp: grp, on_: op.checked });
-        window.BELLA_WEB.toast(op.checked ? "길드원에게 공개했어요" : "길드원 공개를 껐어요"); again();
+        toast(op.checked ? "길드원에게 공개했어요" : "길드원 공개를 껐어요"); again();
       };
-      const oo = box.querySelector("#dg-open-off");
+      const oo = $("#dg-open-off");
       if (oo) oo.onchange = async () => {
         await rpc("div_guild_open_officer", { gp: grp, on_: oo.checked });
-        window.BELLA_WEB.toast(oo.checked ? "운영진도 공개 스위치를 바꿀 수 있어요" : "공개 스위치는 매니저만 바꿔요"); again();
+        toast(oo.checked ? "운영진도 공개 스위치를 바꿀 수 있어요" : "공개 스위치는 매니저만 바꿔요"); again();
       };
-      if (!d.can_edit) lock(box);
+      if (!ed) lock(box);
     };
     draw();
-  }
-
-  async function guildRound(box, rpc, again, grp) {
-    const W = window.BELLA_WEB;
-    const d = await rpc("div_g_get", { gp: grp, xid: ui.rid }), bosses = d.bosses || [];
-    const r = d.round, c = d.calc, draft = r.status === "draft", sel = r.bosses || [];
-    box.innerHTML = `${r.practice && d.can_edit ? guide(r.status === "voting" ? 6 : 5) : ""}
-      <div class="card"><p><button id="dv-back">← ${esc(grp)} 길드장부</button></p>
-        <h2>${esc(grp)} 길드 회차 · ${STATUS[r.status]}${r.status === "voting" ? ` (${APPROVE[r.approve]})` : ""}${PR(r.practice)}</h2>
-        <div class="row">${periodInputs(r, draft)}</div>
-        <h3>출석 셀 보스 <span class="muted small">(아무것도 안 고르면 기간 안 출석 전부)</span></h3>
-        <div class="members">${bosses.map((b) => `<label class="chk"><input type="checkbox" class="gb" value="${esc(b.name)}" ${sel.includes(b.name) ? "checked" : ""} ${draft ? "" : "disabled"}> ${esc(b.label)}</label>`).join("")}</div>
-        <div class="row"><b>연합에서 받은 몫</b> ${won(r.received)}</div>
-        <div class="row"><b>길드 자체 수입</b> <input id="gr-extra" type="number" min="0" step="1" value="${r.extra}" style="width:9em" ${draft ? "" : "disabled"}></div>
-        <div class="row"><b>메모</b> <input id="gr-note" value="${esc(r.note)}" maxlength="200" style="width:20em" ${draft ? "" : "disabled"}></div>
-        ${draft ? `<p class="row"><button id="gr-save" class="primary">저장하고 다시 계산</button></p>` : ""}
-      </div>
-      ${missingCard(d.missing || [], d.members || [], draft)}
-      <div class="card"><h2>${draft ? "미리 보기" : "몫"}</h2>
-        <p>받은 몫 + 길드 수입 = <b>${won(c.base)}</b></p>
-        ${(c.deductions || []).map((x) => `<div class="muted">− ${esc(x.name)} ${x.mode === "pct" ? `${num(x.value)}%` : "정액"}: ${won(x.amount)}${x.to_fund ? " (운영비 적립)" : ""}</div>`).join("")}
-        <p>분배액: <b>${won(c.distributable)}</b> · 버리고 남은 양: ${won(c.remainder)}</p>
-        <table><tr><th>이름</th><th>점수</th><th>몫</th></tr>
-          ${(c.rows || []).map((x) => `<tr class="${x.missing ? "muted" : ""}"><td>${esc(x.name)}${Number(x.weight) !== 1 ? ` <span class="small">⭐×${num(x.weight)}</span>` : ""}${x.missing ? ` <span class="small">(기타누락자)</span>` : ""}</td>
-            <td>${num(x.score)}</td><td><b>${won(x.amount)}</b></td></tr>`).join("")}</table>
-        ${r.status === "voting" ? `<h3>운영진 투표 (${APPROVE[r.approve]}) — 대상 ${d.votes.voters}명</h3>
-          <p>${d.votes.list.map((x) => `${esc(x.name)}: ${x.yes ? "찬성" : "반대"}`).join(" · ") || `<span class="muted small">아직 없음</span>`}</p>
-          ${d.votes.can_vote ? `<p class="row"><button data-vote="1" class="${d.votes.my_vote === true ? "primary" : ""}">찬성</button>
-            <button data-vote="0" class="${d.votes.my_vote === false ? "primary" : ""}">반대</button></p>` : ""}` : ""}
-        <p class="row">${draft ? `<button id="gr-submit" class="primary">올리기</button>` : ""}
-          ${r.status === "voting" ? `<button id="gr-back">초안으로 되돌리기</button>` : ""}
-          ${draft || r.status === "voting" || (r.practice && r.status === "confirmed") ? `<button id="gr-cancel">회차 취소</button>` : ""}</p>
-        ${draft ? `<p class="muted small ed-only">올리면 몫이 고정돼요. 결정 방식이 '운영진 한 명이 확정'이면 바로 확정, 아니면 운영진 투표가 시작돼요.</p>` : ""}
-      </div>`;
-    const $ = (s) => box.querySelector(s);
-    const toast = W.toast;
-    $("#dv-back").onclick = () => { ui.rid = null; again(); };
-    bindMissing(box, rpc, again, "guild", r.id);
-    const save = () => rpc("div_g_save", { gp: grp, xid: r.id, cfg: { ...readPeriod(box),
-      bosses: [...box.querySelectorAll(".gb")].filter((x) => x.checked).map((x) => x.value),
-      extra: Number($("#gr-extra").value || 0), note: $("#gr-note").value } });
-    if (draft) {
-      $("#gr-save").onclick = async () => { await save(); toast("저장했어요"); again(); };
-      $("#gr-submit").onclick = async () => {
-        if (!confirm("올리면 몫이 고정돼요. 올릴까요?")) return;
-        await save();
-        const st = await rpc("div_g_submit", { gp: grp, xid: r.id });
-        toast(st === "confirmed" ? "확정했어요" : "투표를 시작했어요"); again();
-      };
-    }
-    box.querySelectorAll("[data-vote]").forEach((b) => (b.onclick = async () => {
-      const st = await rpc("div_vote", { xid: r.id, yes: b.dataset.vote === "1" });
-      toast(st === "confirmed" ? "투표했어요 — 기준을 넘어 확정됐어요" : "투표했어요"); again();
-    }));
-    if ($("#gr-back")) $("#gr-back").onclick = async () => { await rpc("div_g_cancel", { gp: grp, xid: r.id, back_to_draft: true }); again(); };
-    if ($("#gr-cancel")) $("#gr-cancel").onclick = async () => {
-      if (!confirm("이 길드 회차를 취소할까요?")) return;
-      await rpc("div_g_cancel", { gp: grp, xid: r.id, back_to_draft: false }); toast("취소했어요"); again();
-    };
-    if (!d.can_edit) lock(box);
   }
 })();
