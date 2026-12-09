@@ -201,7 +201,7 @@
     // 설정 도우미 '🔗 매칭표 확인' (브랜치6): 관리자일 때만 함수가 있음 → 없으면 메뉴 안 보임
     if (state.member) delete window.bellaMatchSummary; else window.bellaMatchSummary = matchSummary;
     // 우상단에 이 서버에서의 내 역할 표시
-    let role = state.botOwner ? "👑 봇 주인" : g && g.owner_id === state.me.id ? "🏰 서버 주인" : state.member ? "🙋 길드원" : null;
+    let role = state.botOwner ? "👑 봇 주인" : g && g.owner_id === state.me.id ? "🏰 디스코드 서버 주인" : state.member ? "🙋 길드원" : null;
     if (!role) {
       const mine = await q(sb.from("bot_admins").select("user_id::text").eq("guild_id", gid).eq("user_id", state.me.id));
       role = mine.length ? "🛡️ 관리자" : null;
@@ -213,8 +213,14 @@
   }
   async function render() {
     const v = $("#view");
-    v.innerHTML = `<div class="card muted">불러오는 중…</div>`;
+    // 같은 탭을 다시 그릴 때(버튼 누른 뒤)는 보던 자리 그대로: 화면을 비우지 않고, 다 그린 뒤 스크롤을 되돌림 (12/10)
+    const same = state.drawnTab === state.tab && state.drawnGid === state.gid && state.drawnMember === state.member, y = window.scrollY;
+    if (!same) v.innerHTML = `<div class="card muted">불러오는 중…</div>`;
+    else v.style.minHeight = v.offsetHeight + "px";
     try { await (state.member ? MEMBER_TABS : TABS)[state.tab](v); } catch (e) { console.error(e); v.innerHTML = `<div class="card">불러오지 못했어요: ${esc(e.message)}</div>`; }
+    v.style.minHeight = "";
+    state.drawnTab = state.tab; state.drawnGid = state.gid; state.drawnMember = state.member;
+    if (same) window.scrollTo(0, y);
   }
   const G = () => state.gid;
   // sessionStorage 를 못 쓰는 환경에서도 안 깨지게. take=true 면 읽고 지움
@@ -229,9 +235,9 @@
 
   // ---------- 보스 ----------
   async function bossesTab(v) {
-    const rows = await q(sb.from("bosses").select("name,respawn_min,aliases,hidden_until,schedule,display,wait_first,kind,alert_offsets,raid_on").eq("guild_id", G()).order("respawn_min").order("name"));
+    const rows = await q(sb.from("bosses").select("name,respawn_min,aliases,hidden_until,schedule,display,wait_first,kind,alert_offsets,raid_on,turn_exempt").eq("guild_id", G()).order("respawn_min").order("name"));
     const now = kstIso(new Date());
-    // 알림 칸이 비면 구분(인터 · 본토) 기본값을 씀 → 그 값을 흐린 글씨로 보여 줌 (설정 탭 '보스 알림'과 같은 기본값)
+    // 알림 칸이 비면 구분(인터보스 = kind inter · 서버보스 = kind main) 기본값을 씀 → 그 값을 흐린 글씨로 보여 줌 (설정 탭 '보스 알림'과 같은 기본값)
     const st = ((await sb.from("boss_settings").select("alert_offsets,alert_inter,boss_order").eq("guild_id", G())).data || [])[0] || {};
     rows.splice(0, rows.length, ...orderBosses(rows, st.boss_order));   // 관리자가 끌어서 정한 순서 (웹에서만)
     const fmtOffs = (v) => v === "" ? "없음" : v.split(",").join(", ");
@@ -243,23 +249,24 @@
         <p class="muted small">리젠: <code>8시간</code> <code>1시간 30분</code> <code>미정</code> · 요일·시각 보스: <code>화 21시</code> <code>매일 0시, 12시, 18시</code>.
           표시 이름은 메시지에 보일 이름, 별명은 <code>/컷</code>·음성·스크린샷 인식용(쉼표로 구분).</p>
         <div class="table-wrap"><table>
-          <thead><tr><th title="왼쪽 ⠿ 를 끌어서 순서를 바꿔요 (평점 칸도 같은 순서)"></th><th>보스</th><th>구분</th><th>표시 이름</th><th>리젠 / 일정</th><th title="비우면 구분 값 (설정의 인터 · 본토)">알림 (분 전)</th><th>별명</th><th title="Off: 디스코드 레이드 모집 글 · 앱 참여(출석) 칩이 안 떠요. 컷 · 현황판 · 다음 출현은 그대로. 이미 열린 레이드는 그대로예요.">레이드</th><th>상태</th><th></th></tr></thead>
+          <thead><tr><th title="왼쪽 ⠿ 를 끌어서 순서를 바꿔요 (평점 칸도 같은 순서)"></th><th>보스</th><th title="서버보스: 서버마다 따로 나와요 (본토 보스 · 봉인된 브델레스). 인터보스: 서버 그룹에 한 마리 (인터 타르타로스 보스).">구분</th><th>표시 이름</th><th>리젠 / 일정</th><th title="비우면 구분 값 (설정의 인터보스 · 서버보스)">알림 (분 전)</th><th>별명</th><th title="Off: 디스코드 레이드 모집 글 · 앱 참여(출석) 칩이 안 떠요. 컷 · 현황판 · 다음 출현은 그대로. 이미 열린 레이드는 그대로예요.">레이드</th><th>상태</th><th></th></tr></thead>
           <tbody>${rows.map((b) => {
             const waiting = !!b.wait_first, hidden = !waiting && b.hidden_until && b.hidden_until > now;
             return `<tr data-name="${esc(b.name)}" class="${hidden || waiting ? "hidden-boss" : ""}">
               <td class="drag" title="끌어서 순서 바꾸기">⠿</td>
               <td><b>${esc(b.name)}</b></td>
-              <td><select name="kind" class="kind-sel"><option value="main" ${b.kind === "inter" ? "" : "selected"}>본토</option><option value="inter" ${b.kind === "inter" ? "selected" : ""}>인터</option></select></td>
+              <td><select name="kind" class="kind-sel"><option value="main" ${b.kind === "inter" ? "" : "selected"}>서버보스</option><option value="inter" ${b.kind === "inter" ? "selected" : ""}>인터보스</option></select></td>
               <td><input name="display" value="${esc(b.display || "")}" placeholder="${esc(b.name)}"></td>
               <td><input name="rule" value="${esc(fmtRule(b))}"></td>
               <td><input name="offs" class="offs" value="${esc(b.alert_offsets == null ? "" : b.alert_offsets === "" ? "없음" : b.alert_offsets.split(",").join(", "))}" placeholder="${esc(offsPh(b.kind))}"></td>
               <td><input name="aliases" value="${esc((b.aliases || "").split(",").filter(Boolean).join(", "))}"></td>
               <td><button data-act="raid" data-on="${b.raid_on === 0 ? 0 : 1}" class="${b.raid_on === 0 ? "ghost" : "primary"}" title="누르면 바로 바뀌어요">${b.raid_on === 0 ? "Off" : "On"}</button></td>
-              <td>${waiting ? `<span class="badge off" title="첫 컷이 들어오면 자동으로 켜져요">첫 컷 대기</span>` : hidden ? `<span class="badge off">제외 ~${fmtDate(b.hidden_until)}</span>` : `<span class="badge">활성</span>`}</td>
+              <td>${waiting ? `<span class="badge off" title="첫 컷이 들어오면 자동으로 켜져요">첫 컷 대기</span>` : hidden ? `<span class="badge off">제외 ~${fmtDate(b.hidden_until)}</span>` : `<span class="badge">활성</span>`}${b.turn_exempt ? ` <span class="badge" title="레이드 순번에서 이번 차례가 아닌 길드 채널에는 이 보스 레이드 글이 안 올라가요. 순번이 없으면 아무 일 없어요">순번 기준 제외</span>` : ""}</td>
               <td class="row">
                 <button data-act="save" class="primary">저장</button>
                 ${waiting ? `<button data-act="unhide">대기 해제</button>` : hidden ? `<button data-act="unhide">제외 해제</button>`
-                  : `<button data-act="hide">30일 제외</button><button data-act="wait" title="아직 못 잡는 보스: 첫 컷 전까지 알림·시간표에서 빠져요">첫 컷 대기</button>`}
+                  : `<button data-act="wait" title="아직 못 잡는 보스: 첫 컷 전까지 알림·시간표에서 빠져요">첫 컷 대기</button>`}
+                <button data-act="turn" data-on="${b.turn_exempt ? 1 : 0}" class="${b.turn_exempt ? "primary" : ""}" title="켜면 레이드 순번에서 이번 차례가 아닌 길드 채널에는 이 보스 레이드 글이 안 올라가요. 순번이 없으면 아무 일 없어요. 알림 · 시간표는 그대로예요">${b.turn_exempt ? "순번 기준 제외 끄기" : "순번 기준 제외"}</button>
                 <button data-act="delete" class="danger ghost">삭제</button>
               </td></tr>`;
           }).join("")}</tbody></table></div>
@@ -304,9 +311,10 @@
         const on = btn.dataset.on === "1" ? 0 : 1;
         await q(where(sb.from("bosses").update({ raid_on: on })));
         toast(on ? `${name} 레이드 On` : `${name} 레이드 Off — 모집 글 · 참여 칩이 안 떠요 (컷은 그대로)`); render();
-      } else if (btn.dataset.act === "hide") {
-        await q(where(sb.from("bosses").update({ hidden_until: kstIso(new Date(Date.now() + 30 * 86400e3)) })));
-        toast(`${name} 30일 동안 제외`); render();
+      } else if (btn.dataset.act === "turn") {   // 순번 기준 제외 (12/10): [30일 제외] 대신. 이미 걸린 30일 제외는 [제외 해제]로만
+        const on = btn.dataset.on === "1" ? 0 : 1;
+        await q(where(sb.from("bosses").update({ turn_exempt: on })));
+        toast(on ? `${name} 순번 기준 제외 — 이번 차례가 아닌 길드 채널에는 레이드 글이 안 올라가요` : `${name} 순번 기준 제외 끔`); render();
       } else if (btn.dataset.act === "unhide") {
         await q(where(sb.from("bosses").update({ hidden_until: null, wait_first: 0 })));
         toast(`${name} 다시 켰어요`); render();
@@ -325,7 +333,7 @@
       await q(sb.from("bosses").update({ kind: sel.value }).eq("guild_id", G()).eq("name", name));
       const offs = sel.closest("tr").querySelector("[name=offs]");
       if (offs) offs.placeholder = offsPh(sel.value);              // 구분이 바뀌면 기본 알림 글씨도 바꿈
-      toast(`${name} → ${sel.value === "inter" ? "인터" : "본토"}`);
+      toast(`${name} → ${sel.value === "inter" ? "인터보스" : "서버보스"}`);
     };
     $("#nb-add").onclick = async () => {
       const name = $("#nb-name").value.trim();
@@ -389,17 +397,17 @@
     v.innerHTML = `
       <div class="card" data-card="game">
         <h2>🎮 게임</h2>
-        <p class="muted small">제우스 전용 기능(일요일 길드전 · 기본 보스 목록 · 현황판 인식)은 제우스 서버에서만 켜져요. 준비 중인 게임은 지원되면 자동으로 켜져요.</p>
+        <p class="muted small">제우스 전용 기능(일요일 길드전 · 기본 보스 목록 · 현황판 인식)은 게임을 제우스로 고른 디스코드 서버에서만 켜져요. 준비 중인 게임은 지원되면 자동으로 켜져요.</p>
         <select id="s-game"><option value="">— 미설정 —</option>${GAMES.map(([c, n]) => `<option value="${c}" ${s.game === c ? "selected" : ""}>${n}</option>`).join("")}</select>
         ${saveBtn("game")}
       </div>
       <div class="card" data-card="srv">
-        <h2>🌐 서버 이전 및 규칙 등록</h2>
-        <p class="muted small">우리 길드의 게임 서버와 디스코드 닉네임 규칙을 적어 주세요. 서버 꼬리표는 버추얼 벨라 앱이 '우리 서버'로 쓰고, 닉네임 규칙은 봇이 디스코드 닉에서 게임 닉을 찾을 때 써요.</p>
-        <div class="grid">
-          <label class="field">게임 서버 꼬리표 (예: 포세1)<input id="s-homesrv" maxlength="20" placeholder="포세1" value="${esc(s.home_srv || "")}"></label>
-          <label class="field">게임 서버 이름 (예: 포세이돈 01)<input id="s-srvname" maxlength="30" placeholder="포세이돈 01" value="${esc(s.home_srv_name || "")}"></label>
-        </div>
+        <h2>🌐 연합 설정</h2>
+        <h3>시즌 서버 설정</h3>
+        <p class="muted small">연합 길드마다 이번 시즌 서버를 꼬리표로 넣어요 (예: 포세1). 서버보스는 그 서버 것만, 인터보스는 같은 서버 그룹 것을 봐요. 버추얼 벨라 앱이 깨진 서버 꼬리표를 맞출 때도 이 서버들을 써요. 디스코드 관리판의 시즌 서버 설정과 같은 값이에요.</p>
+        <div id="union-box"><p class="muted small">불러오는 중…</p></div>
+        <h3>닉네임 규칙</h3>
+        <p class="muted small">봇이 디스코드 닉에서 길드 · 게임 닉을 찾을 때 써요.</p>
         <label class="field">디스코드 닉네임 규칙 <span class="muted small">{길드} = 길드 꼬리표 · {닉} = 게임 닉</span>
           <div class="row"><select id="s-nrule-pick"><option value="">— 고르기 —</option>${NICK_RULES.map((r) => `<option ${r === rule ? "selected" : ""}>${esc(r)}</option>`).join("")}<option value="custom" ${rule && !NICK_RULES.includes(rule) ? "selected" : ""}>직접 적기</option></select>
             <input id="s-nrule" maxlength="40" placeholder="{길드}/{닉}" value="${esc(rule)}" style="flex:1"></div></label>
@@ -434,9 +442,9 @@
       </div>
       <div class="card" data-card="alert">
         <h2>🔔 보스 알림</h2>
-        <p class="muted small">출현 몇 분 전에 알릴지. 보스마다 인터 · 본토는 아래 보스 목록에서 골라요.</p>
-        <div class="alert-line"><b>인터</b>${chipEdit("s-inter", s.alert_inter ?? "20,10")}</div>
-        <div class="alert-line"><b>본토</b>${chipEdit("s-main", s.alert_offsets ?? "5,1")}</div>
+        <p class="muted small">출현 몇 분 전에 알릴지. 보스마다 인터보스 · 서버보스는 보스 탭 구분에서 골라요.</p>
+        <div class="alert-line"><b>인터보스</b>${chipEdit("s-inter", s.alert_inter ?? "20,10")}</div>
+        <div class="alert-line"><b>서버보스</b>${chipEdit("s-main", s.alert_offsets ?? "5,1")}</div>
         <label class="switch"><input type="checkbox" id="s-spawn" ${(s.alert_spawn ?? 1) ? "checked" : ""}><span class="knob"></span> 출현 시각에도 알림</label>
         <label class="switch"><input type="checkbox" id="s-overdue" ${(s.overdue_alert ?? 1) ? "checked" : ""}><span class="knob"></span> 컷이 30분 넘게 안 올라온 보스 글</label>
         ${saveBtn("alert")}
@@ -506,11 +514,9 @@
     const SAVE = {
       game: () => ({ game: $("#s-game").value || null }),
       srv: () => {
-        const homeSrv = ($("#s-homesrv").value || "").replace(/[\[\]\s]/g, "") || null;
-        if (homeSrv && !/^[가-힣]{2}[0-9]$/.test(homeSrv)) throw new Error("서버 꼬리표는 포세1 · 아테3 처럼 한글 2자 + 숫자 1자리만 받아요");
         const r = $("#s-nrule").value.trim();
         if (r && !nickRuleRe(r, tagsOf())) throw new Error("닉네임 규칙에 {닉} 이 있어야 해요. 예: {길드}/{닉}");
-        return { home_srv: homeSrv, home_srv_name: $("#s-srvname").value.trim() || null, nick_rule: r || null, nick_tags: tagsOf().join(",") || null };
+        return { nick_rule: r || null, nick_tags: tagsOf().join(",") || null };   // home_srv 는 안 씀 (시즌 서버 설정 guild_servers, 12/09) — 값은 지우지 않고 둠
       },
       rule: () => ({ raid_rule: v.querySelector("input[name=rule]:checked").value,
         bella_open: Math.min(120, Math.max(1, +$("#s-bopen").value || 10)), bella_close: Math.min(120, Math.max(1, +$("#s-bclose").value || 5)) }),
@@ -533,6 +539,73 @@
       mark(card, false);
       toast(`${card.querySelector("h2").textContent.trim()} 저장했어요`);
     }));
+    unionBox($("#union-box"), text).catch(() => { const b = $("#union-box"); if (b) b.innerHTML = `<p class="muted small">연합 설정을 불러오지 못했어요.</p>`; });
+  }
+
+  // ---------- 🌐 연합 설정: 연합 길드 → 서버 · 서버 N개 · 서버별 채널 · 레이드 순번 (서버 규칙 12/09, docs/서버-규칙-표-약속.md) ----------
+  // 표는 직접 못 봄 → web_union · web_game_servers · web_server_channels · web_raid_turns (읽기), web_guild_server_save · web_server_channel_set ·
+  //   web_raid_turn_save · web_raid_turn_now · web_guild_server_confirm (쓰기). 확정은 봇 주인 · 마스터만 (state.botOwner).
+  // 화면 글자: 서버 · 서버 그룹 · 길드 · 레이드 순번(순서 · 시작 시점 · 간격(일)) — 사용자 · 공식 말만.
+  // 서버별 채널 · 레이드 순번 칸: 사용자 확인 중 (총괄 12/09 '멈춤', 채널이 길드마다로 바뀔 수 있음) → site/union-ch-turn.js 로 따로 뗌.
+  //   index.html 에 그 파일을 안 넣으면 칸이 안 보이고 함수도 안 부름. SQL 표 · 함수는 그대로
+  const localToKst = (v) => (v ? `${v}:00+09:00` : null);                       // <input type=datetime-local> 값 (한국 시간으로 봄)
+  const kstToLocal = (iso) => { if (!iso) return ""; const p = kstParts(iso); return `${p.y}-${pad(p.mo)}-${pad(p.d)}T${pad(p.h)}:${pad(p.mi)}`; };
+  async function unionBox(box, textChans) {
+    if (!box) return;
+    const gid = G();
+    const CT = window.bellaChTurn;   // 서버별 채널 · 레이드 순번 칸 (union-ch-turn.js, 따로 뗌 — 파일을 안 불러오면 칸이 없음)
+    const [servers, un, chans, turns] = await Promise.all([
+      q(sb.rpc("web_game_servers")), q(sb.rpc("web_union", { gid })),
+      CT ? q(sb.rpc("web_server_channels", { gid })) : [], CT ? q(sb.rpc("web_raid_turns", { gid })) : [],
+    ]);
+    const grps = [...new Set(un.map((r) => r.grp))];
+    const nowOf = (g) => un.find((r) => r.grp === g && r.now && r.server);
+    const nowIso = kstIso(new Date());
+    // 서버 N개: 지금 서버가 있는 길드만 셈. 서버를 안 넣은 길드는 '서버 미정'
+    const bySrv = {};
+    grps.forEach((g) => { const c = nowOf(g); if (c) (bySrv[c.server] ||= { group: c.server_group, grps: [] }).grps.push(g); });
+    const srvList = Object.keys(bySrv).sort();
+    const undecided = grps.filter((g) => !nowOf(g));
+    const byGroup = {};
+    srvList.forEach((sv) => (byGroup[bySrv[sv].group] ||= []).push(sv));
+    const srvOpts = (cur) => `<option value="">— 서버 고르기 —</option>` +
+      servers.map((x) => `<option value="${esc(x.server)}" ${x.server === cur ? "selected" : ""}>${esc(x.server)}${x.official_name ? ` · ${esc(x.official_name)}` : ""}</option>`).join("");
+    const hist = (g) => un.filter((r) => r.grp === g && r.server).map((r) => {
+      const ahead = r.since > nowIso;
+      return `<div class="small">${r.now ? "<b>" : ""}${fmtDate(r.since)}부터 ${esc(r.server)}${r.now ? "</b> (지금)" : ""}${ahead ? " (앞날)" : ""}
+        ${r.confirmed ? `<span class="badge on">확정 ${esc(fmtDate(r.confirmed_at))}</span>` : ""}
+        <span class="muted">${esc(r.set_by_name || "")}</span>
+        ${state.botOwner ? `<button class="small" data-conf="${r.id}" data-on="${r.confirmed ? 0 : 1}">${r.confirmed ? "확정 풀기" : "확정"}</button>` : ""}</div>`;
+    }).join("") || `<span class="muted small">서버 미정</span>`;
+    const again = () => unionBox(box, textChans);
+    const ctx = { gid, srvList, chans, turns, textChans, again };
+    box.innerHTML = `
+      ${servers.length ? "" : `<p class="muted small">⚠️ 서버 표가 비어 있어요. 봇 주인 · 마스터가 '디스코드 서버' 탭의 서버 표에 공지 「서버 현황 안내」의 서버를 넣으면 고를 수 있어요.</p>`}
+      <div class="table-wrap"><table><thead><tr><th>길드</th><th>서버 기록</th><th>시즌 서버 넣기 (꼬리표 · 이전 날짜)</th></tr></thead><tbody>
+        ${grps.map((g) => `<tr data-grp="${esc(g)}"><td><b>${esc(g)}</b></td><td>${hist(g)}</td>
+          <td><div class="row"><select class="u-srv">${srvOpts("")}</select>
+            <input type="datetime-local" class="u-since" title="이 서버에 있기 시작한 시각. 비우면 지금, 앞날로 미리 넣어도 돼요">
+            ${state.botOwner ? `<label class="small"><input type="checkbox" class="u-conf"> 확정</label>` : ""}
+            <button class="primary u-save">넣기</button></div></td></tr>`).join("") || `<tr><td colspan="3" class="muted">분배의 연합 길드 구성(수퍼바이저가 정함)에 길드가 아직 없어요.</td></tr>`}
+      </tbody></table></div>
+      <p><b>이 연합은 서버 ${srvList.length}개</b>${undecided.length ? ` · 서버 미정: ${undecided.map(esc).join(" · ")}` : ""}</p>
+      ${Object.entries(byGroup).map(([grp, svs]) => `<div class="small">서버 그룹 <b>${esc(grp)}</b>: ${svs.map((sv) => `${esc(sv)} (${bySrv[sv].grps.map(esc).join(" · ")})`).join(" / ")}
+        ${svs.length > 1 ? `<span class="muted"> — 인터보스를 같이 봐요</span>` : ""}</div>`).join("")}
+      ${CT ? CT.html(ctx) : ""}`;
+    // 이 칸의 입력은 카드 [저장](기본 서버 · 닉 규칙)과 따로 바로 저장 → 카드 '바꿈' 표시를 켜지 않게
+    ["input", "change"].forEach((ev) => box.addEventListener(ev, (e) => e.stopPropagation()));
+    box.querySelectorAll(".u-save").forEach((b) => (b.onclick = async () => {
+      const tr = b.closest("tr"), g = tr.dataset.grp, srv = tr.querySelector(".u-srv").value;
+      if (!srv) { toast("서버를 골라 주세요", true); return; }
+      const since = localToKst(tr.querySelector(".u-since").value), conf = !!(tr.querySelector(".u-conf") || {}).checked;
+      await q(sb.rpc("web_guild_server_save", { gid, g, srv, since, confirm: conf }));
+      toast(`${g} → ${srv}${since ? ` (${fmtDate(since)}부터)` : ""}${conf ? " · 확정" : ""}`); again();
+    }));
+    box.querySelectorAll("button[data-conf]").forEach((b) => (b.onclick = async () => {
+      await q(sb.rpc("web_guild_server_confirm", { sid: b.dataset.conf, on_: b.dataset.on === "1" }));
+      toast(b.dataset.on === "1" ? "확정했어요" : "확정을 풀었어요"); again();
+    }));
+    if (CT) CT.wire(box, ctx);
   }
 
   // ---------- ⭐ 관리판 보드 (디스코드 관리판에 보일 버튼 최대 10개 · 순서) ----------
@@ -676,7 +749,7 @@
       <div class="card">
         <h2>설정</h2>
         <p class="muted small">앱에서 오는 컷을 받아요. 리젠 보스만 받고, 요일·시각 보스는 컷을 받지 않아요.</p>
-        <label><input type="checkbox" id="vb-on" ${s.virtual_bella ? "checked" : ""}> 이 서버에서 버추얼 벨라 켜기</label>
+        <label><input type="checkbox" id="vb-on" ${s.virtual_bella ? "checked" : ""}> 이 디스코드 서버에서 버추얼 벨라 켜기</label>
         <h3 class="small" style="margin:14px 0 6px">길드원 권한 <span class="muted">(관리자는 항상 가능)</span></h3>
         <div class="grid">
           ${PERMS.map(([k, t, d]) => `<label><input type="checkbox" class="vb-perm" data-k="${k}" ${(s["vb_member_" + k] ?? d) ? "checked" : ""}> ${t}</label>`).join("")}
@@ -1024,6 +1097,26 @@
     return out.reverse();
   }
 
+  // 처치 실패 기본값 (12/10, 사용자 결정): 길드마다 그 길드 매니저 · 운영진 · 마스터가 고름. 레이드마다 디스코드 글에서 누른 값이 먼저. 고를 수 있는 길드가 없으면 칸 없음.
+  //   반영: 웹 출석 · /참여통계 · 시트 · 분배 출석 (모두 att_grp_opts.fail_counts 를 읽음)
+  async function attFailCard() {
+    const rows = (await q(sb.rpc("web_att_fail_opts", { gid: G() }))) || [];
+    const mine = rows.filter((r) => r.can);
+    if (!mine.length) return { html: "", wire: () => {} };
+    return {
+      html: `<div class="card"><h2>처치 실패 기본값</h2>
+        <p class="muted small">디스코드 레이드 글에서 [처치 실패]를 누른 레이드를 출석으로 셀지, 길드마다 기본값을 골라요. 레이드마다 디스코드 글에서 그 길드 매니저 · 운영진이 [출석인정] / [출석제외]를 누르면 그 값이 먼저예요. 컷은 그대로 남아요. 웹 출석 · /참여통계 · 시트 · 분배 출석에 같이 반영돼요.</p>
+        <div class="table-wrap"><table><thead><tr><th>길드</th><th>처치 실패 기본값</th></tr></thead><tbody>
+        ${mine.map((r) => `<tr><td><b>${esc(r.grp)}</b></td><td><select class="a-fail" data-grp="${esc(r.grp)}">
+          <option value="1" ${r.fail_counts ? "selected" : ""}>출석인정</option><option value="0" ${r.fail_counts ? "" : "selected"}>출석제외</option></select></td></tr>`).join("")}
+        </tbody></table></div></div>`,
+      wire: (root) => root.querySelectorAll("select.a-fail").forEach((sel) => (sel.onchange = async () => {
+        await q(sb.rpc("web_att_fail_set", { gid: G(), g: sel.dataset.grp, counts: sel.value === "1" }));
+        toast(`${sel.dataset.grp}: 처치 실패 기본값 ${sel.value === "1" ? "출석인정" : "출석제외"}`); render();
+      })),
+    };
+  }
+
   async function attendanceTab(v) {
     const now = kstParts(new Date().toISOString());
     const segs = await segmentsOf(G());
@@ -1046,13 +1139,27 @@
       else { start = af; periodLabel += ` (${afMd}부터)`; }
     }
     const [raids, bosses, stRows, anyBattle] = await Promise.all([
-      q(sb.from("raids").select("id::text,boss,killed_at,category,battle_type,kill_id::text,closed,canceled").eq("guild_id", G()).eq("canceled", 0).gte("killed_at", start).lt("killed_at", end).order("killed_at", { ascending: false })),
+      q(sb.from("raids").select("id::text,boss,killed_at,category,battle_type,kill_id::text,closed,canceled,scope,failed").eq("guild_id", G()).eq("canceled", 0).gte("killed_at", start).lt("killed_at", end).order("killed_at", { ascending: false })),
       q(sb.from("bosses").select("name,display,kind,raid_on").eq("guild_id", G()).order("name")),
       q(sb.from("boss_settings").select("att_boss_view,att_battle_view,att_farm,att_war_off,att_practice,att_cats,att_score,boss_order").eq("guild_id", G())),
       q(sb.from("raids").select("id").eq("guild_id", G()).eq("category", "battle").limit(1)),   // 출석 분류 추천: 전투 기록이 있는지
     ]);
     // 사람이 간 보스 기록 (봇 att_view.went_sql · DB att_went 와 같음): 컷 있든 없든, 대기 · 마감된 모집 포함, 아무도 없는 기록 · 취소는 빠짐
     const went = new Set(await q(sb.rpc("web_went_ids", { gid: G(), s: start, e: end })));
+    // 처치 실패 (12/10): 명단(web_raid_attend)은 그대로, counted=false(셈 뷰 raid_attend_counted 에 없음 = 출석제외)는 숫자에서만 뺌
+    const failCard = await attFailCard();
+    v.onchange = (e) => {   // 서버 고르기 (봇 주인 · 마스터 · 수퍼바이저만 칸이 있음)
+      if (!e.target.classList || !e.target.classList.contains("a-scope")) return;
+      state.attScopes = { gid: G(), list: [...v.querySelectorAll(".a-scope:checked")].map((x) => x.value) };
+      attendanceTab(v);
+    };
+    // 서버 규칙(12/09): 디스코드 서버 관리자는 DB(RLS)가 내 서버 · 내 서버 그룹 기록만 줌. 봇 주인 · 마스터 · 수퍼바이저만 서버 고르기 (기본 = 전부)
+    const attCanPick = await q(sb.rpc("web_srv_can_pick", { gid: G() }));
+    const attScopes = [...new Set(raids.map((r) => r.scope).filter(Boolean))].sort();
+    const attPick = attCanPick && state.attScopes && state.attScopes.gid === G() ? state.attScopes.list : attScopes;
+    if (attCanPick && attScopes.length > 1) raids.splice(0, raids.length, ...raids.filter((r) => !r.scope || attPick.includes(r.scope)));
+    const attScopeChips = attCanPick && attScopes.length > 1
+      ? `<div class="chips att-scope"><span class="muted small">서버</span> ${attScopes.map((sc) => `<label><input type="checkbox" class="a-scope" value="${esc(sc)}" ${attPick.includes(sc) ? "checked" : ""}> ${esc(sc)}</label>`).join("")}</div>` : "";
     for (const r of raids) if (went.has(r.id) && r.category === "pending") r.category = "boss";   // 화면 · 보기 계산에선 '보스'
     const isCnt = (r) => went.has(r.id) || r.category === "battle";
     const label = Object.fromEntries(bosses.map((b) => [b.name, b.display || b.name]));
@@ -1073,7 +1180,7 @@
     let members = [];
     for (let i = 0; i < shown.length; i += 100) {
       const ids = shown.slice(i, i + 100).map((r) => r.id);
-      members = members.concat(await q(sb.from("web_raid_attend").select("raid_id,user_id,display_name,joined_at").in("raid_id", ids)));
+      members = members.concat(await q(sb.from("web_raid_attend").select("raid_id,user_id,display_name,joined_at,counted").in("raid_id", ids)));
     }
     const byRaid = {}, people = {};
     for (const m of members) {
@@ -1085,6 +1192,7 @@
     const blk = () => ({ total: 0, boss: 0, battle: 0, t: {} });
     for (const r of raids.filter((x) => isCnt(x) && !isOff(x))) {
       for (const m of byRaid[r.id] || []) {
+        if (m.counted === false) continue;   // 처치 실패 · 출석제외 (셈 뷰 기준)
         const p = (people[m.user_id] ||= { id: m.user_id, name: m.display_name, sel: blk(), all: blk() });
         p.name = m.display_name;
         for (const b of inView(r) ? [p.sel, p.all] : [p.all]) {
@@ -1108,7 +1216,7 @@
     const ncol = 3 + HEAD.length * 2;
     const chk = (cls, val, on) => `<label class="chk"><input type="checkbox" class="${cls}" value="${esc(val)}" ${on ? "checked" : ""}> ${esc(label[val] || val)}</label>`;
     const extra = av.boss_view === "farmers" ? av.farm.filter((n) => !label[n]) : [];   // 목록에 없는 이름(지운 보스 등)도 보이게
-    v.innerHTML = `
+    v.innerHTML = `${attScopeChips}${failCard.html}
       <div class="card">
         <h2>👁️ 출석 보기 <span class="muted small">(길드 전체 적용)</span></h2>
         <p class="muted small">여기서 고른 대로 웹 출석 · 디스코드 /참여통계 · /내참여 · 구글 시트가 모두 같이 바뀌어요. 기록은 그대로 있고, 세는 범위만 바뀌어요.</p>
@@ -1153,9 +1261,9 @@
           const ms = byRaid[r.id] || [];
           return `<details data-raid="${r.id}"><summary>
               <span class="badge ${kind(r)[0]}">${esc(kind(r)[1])}</span>
-              <b>${esc(label[r.boss] || r.boss)}</b> <span class="muted">${fmtDate(r.killed_at)} · ${ms.length}명</span>${excluded(r) ? ` <span class="badge off" title="지금 출석 보기에서 빠진 기록 — 순위에 안 셈">출석 제외</span>` : ""}${isOff(r) ? ` <span class="badge off" title="보스 목록에서 레이드 Off — [출석] · [전체] 모두 안 셈. On 으로 바꾸면 다시 셈">안 셈 · 레이드 Off</span>` : ""}</summary>
+              <b>${esc(label[r.boss] || r.boss)}</b> <span class="muted">${fmtDate(r.killed_at)} · ${ms.length}명</span>${excluded(r) ? ` <span class="badge off" title="지금 출석 보기에서 빠진 기록 — 순위에 안 셈">출석 제외</span>` : ""}${isOff(r) ? ` <span class="badge off" title="보스 목록에서 레이드 Off — [출석] · [전체] 모두 안 셈. On 으로 바꾸면 다시 셈">안 셈 · 레이드 Off</span>` : ""}${r.failed ? ` <span class="badge off" title="디스코드 레이드 글의 [처치 실패]. 컷은 남아요. 출석으로 셀지는 레이드 글에서 누른 값, 없으면 길드마다의 처치 실패 기본값">처치 실패</span>` : ""}</summary>
             ${r.category === "battle" ? `<div class="row" style="padding-left:22px">종류 <select class="set-type">${BATTLE_TYPES.map((t) => `<option ${t === btype(r) ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></div>` : ""}
-            <div class="members">${ms.map((m) => `<span class="member">${esc(m.display_name)}<button title="빼기" data-rm="${m.user_id}">×</button></span>`).join("")}</div>
+            <div class="members">${ms.map((m) => `<span class="member${m.counted === false ? " off" : ""}" ${m.counted === false ? `title="처치 실패 · 출석제외 — 명단엔 있고 출석엔 안 셈"` : ""}>${esc(m.display_name)}${m.counted === false ? ` <span class="badge off">출석제외</span>` : ""}<button title="빼기" data-rm="${m.user_id}">×</button></span>`).join("")}</div>
             <div class="row" style="padding-left:22px"><select class="add-who"><option value="">+ 추가할 사람</option>
               ${rank.filter((p) => !ms.some((m) => m.user_id === p.id)).map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select>
               <button class="ghost r-off" style="margin-left:auto">이 기록 빼기</button></div>
@@ -1218,6 +1326,7 @@
       a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = name; a.click();
     };
     const fname = (what) => `${what}_${periodLabel.replace(/[^0-9가-힣a-zA-Z~]+/g, "_")}.csv`;
+    failCard.wire(v);
     $("#a-csv1").onclick = () => download(fname("출석명단"), [["날짜", "종류", "보스·전투", "인원", "참여자", "출석 포함"],
       ...shown.map((r) => [fmtDate(r.killed_at), kind(r)[2], label[r.boss] || r.boss,
         (byRaid[r.id] || []).length, (byRaid[r.id] || []).map((m) => m.display_name).join(", "),
@@ -1235,13 +1344,13 @@
   const GUILD_WAR = ["공성/요새전", "점령전", "엘리시움", "길드레이드"];
   const CAT_MAX = 12;
   const CAT_RESERVED = ["합계", "보스", "전투", "합계 출석", "보스 출석", "전투 출석"];
-  const KIND_LABEL = { inter: "인터서버 보스", main: "본토 보스" };
+  const KIND_LABEL = { inter: "인터보스", main: "서버보스" };
   const catLabel = (n) => (n.endsWith("출석") ? n : `${n} 출석`);
   const isRest = (c) => c.scope === "any" && !c.kinds.length && !c.bosses.length && !c.types.length;
   function suggestCats(bosses, hasBattle) {
     const out = [], kinds = new Set(bosses.map((b) => b.kind || "main"));
     if (kinds.has("inter")) out.push({ name: "인터보스", scope: "boss", kinds: ["inter"], bosses: [], types: [] });
-    if ([...kinds].some((k) => k !== "inter")) out.push({ name: "일반보스", scope: "boss", kinds: [], bosses: [], types: [] });
+    if ([...kinds].some((k) => k !== "inter")) out.push({ name: "서버보스", scope: "boss", kinds: [], bosses: [], types: [] });
     if (hasBattle) out.push({ name: "길드전투", scope: "battle", kinds: [], bosses: [], types: [...GUILD_WAR] });
     out.push({ name: "기타", scope: "any", kinds: [], bosses: [], types: [] });
     return out;
@@ -1436,8 +1545,8 @@
     v.innerHTML = `
       <div class="card">
         <h2>관리자</h2>
-        <p class="muted small">봇 주인 · 서버 주인은 항상 관리자예요. 서버 주인: <b>${esc(name[g.owner_id] || g.owner_id)}</b>
-          ${state.owner ? "" : "<br>관리자 지정·해제는 봇 주인 · 서버 주인만 할 수 있어요."}</p>
+        <p class="muted small">봇 주인 · 디스코드 서버 주인은 항상 관리자예요. 디스코드 서버 주인: <b>${esc(name[g.owner_id] || g.owner_id)}</b>
+          ${state.owner ? "" : "<br>관리자 지정·해제는 봇 주인 · 디스코드 서버 주인만 할 수 있어요."}</p>
         <table><tbody>${admins.map((a) => `<tr><td>${esc(name[a.user_id] || "(이름 갱신 대기)")}</td><td class="muted small">${a.user_id}</td>
           <td>${state.owner ? `<button class="danger ghost" data-rm="${a.user_id}">해제</button>` : ""}</td></tr>`).join("") || `<tr><td class="muted">지정된 관리자가 없어요</td></tr>`}</tbody></table>
       </div>
@@ -1470,9 +1579,9 @@
     const knownOwner = Object.fromEntries(guilds.map((g) => [g.owner_id, g.owner_name || g.owner_id]));
     v.innerHTML = `
       <div class="card">
-        <h2>봇이 들어갔던 서버 (${guilds.length})</h2>
-        <p class="muted small">차단하면 봇이 1분 안에 그 서버에서 나가고, 다시 초대돼도 바로 나가요. <b>주인 차단</b>은 그 사람이 주인인 서버라면 어디든 막아요.</p>
-        <div class="table-wrap"><table><thead><tr><th>서버</th><th>서버 주인</th><th>인원</th><th>들어간 날</th><th>상태</th><th></th></tr></thead><tbody>
+        <h2>봇이 들어갔던 디스코드 서버 (${guilds.length})</h2>
+        <p class="muted small">차단하면 봇이 1분 안에 그 디스코드 서버에서 나가고, 다시 초대돼도 바로 나가요. <b>주인 차단</b>은 그 사람이 주인인 디스코드 서버라면 어디든 막아요.</p>
+        <div class="table-wrap"><table><thead><tr><th>디스코드 서버</th><th>디스코드 서버 주인</th><th>인원</th><th>들어간 날</th><th>상태</th><th></th></tr></thead><tbody>
           ${guilds.map((g) => {
             const gb = blocked.has(`guild:${g.guild_id}`), ob = blocked.has(`owner:${g.owner_id}`);
             return `<tr>
@@ -1481,9 +1590,9 @@
               <td>${g.member_count ?? "-"}</td>
               <td>${g.joined_at ? fmtDate(g.joined_at) : "-"}</td>
               <td>${g.left_at ? `<span class="badge off">나감 ${fmtDate(g.left_at)}</span>` : `<span class="badge">사용 중</span>`}
-                  ${gb ? `<span class="badge off">서버 차단</span>` : ""}${ob ? `<span class="badge off">주인 차단</span>` : ""}</td>
+                  ${gb ? `<span class="badge off">디스코드 서버 차단</span>` : ""}${ob ? `<span class="badge off">주인 차단</span>` : ""}</td>
               <td class="row">
-                ${gb ? "" : `<button class="danger" data-block="guild" data-id="${g.guild_id}">서버 차단</button>`}
+                ${gb ? "" : `<button class="danger" data-block="guild" data-id="${g.guild_id}">디스코드 서버 차단</button>`}
                 ${ob || !g.owner_id ? "" : `<button class="danger ghost" data-block="owner" data-id="${g.owner_id}">주인 차단</button>`}
               </td></tr>`;
           }).join("")}
@@ -1492,14 +1601,14 @@
       <div class="card">
         <h2>차단 목록 (${blocks.length})</h2>
         ${blocks.length ? `<table><tbody>${blocks.map((b) => `<tr>
-            <td><span class="badge off">${b.kind === "guild" ? "서버" : "서버 주인"}</span></td>
+            <td><span class="badge off">${b.kind === "guild" ? "디스코드 서버" : "디스코드 서버 주인"}</span></td>
             <td><b>${esc(b.kind === "guild" ? (knownGuild[b.target_id] || b.target_id) : (knownOwner[b.target_id] || b.target_id))}</b>
               <div class="muted small">${b.target_id}${b.note ? " · " + esc(b.note) : ""}</div></td>
             <td class="muted small">${fmtDate(b.created_at)}</td>
             <td><button data-unblock="${b.kind}" data-id="${b.target_id}">차단 해제</button></td></tr>`).join("")}</tbody></table>`
           : `<p class="muted">차단한 곳이 없어요.</p>`}
         <div class="row" style="margin-top:12px">
-          <select id="bl-kind"><option value="guild">서버 ID</option><option value="owner">서버 주인 ID</option></select>
+          <select id="bl-kind"><option value="guild">디스코드 서버 ID</option><option value="owner">디스코드 서버 주인 ID</option></select>
           <input id="bl-id" placeholder="디스코드 ID (숫자)" inputmode="numeric">
           <input id="bl-note" placeholder="메모 (선택)">
           <button class="danger" id="bl-add">ID로 차단</button>
@@ -1510,7 +1619,7 @@
       toast("차단했어요. 봇이 1분 안에 나가요."); render();
     };
     v.querySelectorAll("[data-block]").forEach((b) => (b.onclick = async () => {
-      const what = b.dataset.block === "guild" ? "이 서버" : "이 사람이 주인인 모든 서버";
+      const what = b.dataset.block === "guild" ? "이 디스코드 서버" : "이 사람이 주인인 모든 디스코드 서버";
       const note = prompt(`${what}를 차단할까요? 메모(선택)를 남길 수 있어요.`);
       if (note === null) return;
       await block(b.dataset.block, b.dataset.id, note.trim());
@@ -1526,11 +1635,63 @@
       if (!confirm("이 ID를 차단할까요?")) return;
       await block($("#bl-kind").value, id, $("#bl-note").value.trim());
     };
+    srvTableCards(v.insertAdjacentElement("afterbegin", document.createElement("div")));
+  }
+
+  // ---------- 서버 표 · 이전 그룹 (봇 주인 · 마스터, 공지 「서버 현황 안내」 · 「서버 이전 안내」, 서버 규칙 12/09) ----------
+  // 서버 표 = 연합 설정에서 길드 서버를 고르는 목록. 이전 그룹은 '어디로 옮길 수 있나'를 보여 줄 때만 (보스 키에 안 씀).
+  async function srvTableCards(box) {
+    const [servers, tgs] = await Promise.all([q(sb.rpc("web_game_servers")), q(sb.rpc("web_transfer_groups"))]);
+    const byGroup = {}, offG = {};
+    servers.forEach((x) => { (byGroup[x.server_group] ||= []).push(x.server); if (x.official_group) offG[x.server_group] = x.official_group; });
+    box.innerHTML = `
+      <div class="card">
+        <h2>서버 표</h2>
+        <p class="muted small">공지 「서버 현황 안내」의 서버를 넣어요. 꼬리표 = 인터에서 머리 위에 붙는 글자(포세1), 공식 이름 = 공지 이름(포세이돈1). 같은 꼬리표면 고쳐요.</p>
+        ${Object.entries(byGroup).map(([g, l]) => `<div class="small"><b>${esc(g)}</b>${offG[g] ? ` (${esc(offG[g])})` : ""}: ${l.map(esc).join(" · ")}</div>`).join("") || `<p class="muted small">아직 없어요.</p>`}
+        <div class="row" style="margin-top:8px"><input id="gs-srv" placeholder="꼬리표 (포세1)" maxlength="10">
+          <input id="gs-grp" placeholder="서버 그룹 꼬리표 (포세)" maxlength="8"><input id="gs-no" type="number" min="1" max="99" placeholder="번호">
+          <input id="gs-on" placeholder="공식 이름 (포세이돈1)" maxlength="12"><input id="gs-og" placeholder="공식 서버 그룹 (포세이돈)" maxlength="10">
+          <button class="primary" id="gs-add">넣기</button></div>
+      </div>
+      <div class="card">
+        <h2>이전 그룹</h2>
+        <p class="muted small">공지 「서버 이전 안내」의 이전 기간과 이전 그룹이에요. 확정하면 디엠 [확정]과 같은 값이 돼요 (나중에 한 것이 남아요).</p>
+        <div class="table-wrap"><table><thead><tr><th>이전 기간</th><th>이전 그룹</th><th>서버 그룹</th><th></th></tr></thead><tbody>
+          ${tgs.map((t) => `<tr><td>${esc(t.starts_on)} ~ ${esc(t.ends_on)}</td><td><b>${esc(t.name)}</b></td><td>${esc(t.server_groups.split(",").join(" · "))}</td>
+            <td>${t.confirmed ? `<span class="badge on">확정 ${esc(fmtDate(t.confirmed_at))}</span>` : `<button data-tgconf="${t.id}">확정</button>`}</td></tr>`).join("") || `<tr><td colspan="4" class="muted">아직 없어요.</td></tr>`}
+        </tbody></table></div>
+        <div class="row" style="margin-top:8px"><input id="tg-s" type="date"> ~ <input id="tg-e" type="date">
+          <input id="tg-n" placeholder="이전 그룹 (일반 A)" maxlength="30"><input id="tg-g" placeholder="공식 서버 그룹 (헤르메스, 포세이돈, 헤라)" style="flex:1">
+          <label class="small"><input type="checkbox" id="tg-c"> 확정</label><button class="primary" id="tg-add">넣기</button></div>
+      </div>`;
+    $("#gs-add", box).onclick = async () => {
+      await q(sb.rpc("web_game_server_save", { srv: $("#gs-srv", box).value, sgroup: $("#gs-grp", box).value, sno: +$("#gs-no", box).value || null,
+        oname: $("#gs-on", box).value || null, ogroup: $("#gs-og", box).value || null }));
+      toast(`서버 표: ${$("#gs-srv", box).value} 넣음`); srvTableCards(box);
+    };
+    $("#tg-add", box).onclick = async () => {
+      await q(sb.rpc("web_transfer_group_save", { tid: null, s_on: $("#tg-s", box).value, e_on: $("#tg-e", box).value,
+        nm: $("#tg-n", box).value, sgroups: $("#tg-g", box).value, confirm: $("#tg-c", box).checked }));
+      toast("이전 그룹 넣음"); srvTableCards(box);
+    };
+    box.querySelectorAll("[data-tgconf]").forEach((b) => (b.onclick = async () => {
+      const t = tgs.find((x) => x.id === b.dataset.tgconf);
+      await q(sb.rpc("web_transfer_group_save", { tid: t.id, s_on: t.starts_on, e_on: t.ends_on, nm: t.name, sgroups: t.server_groups, confirm: true }));
+      toast("이전 그룹 확정"); srvTableCards(box);
+    }));
   }
 
   // ---------- 길드원 화면 ----------
   async function memberBoardTab(v) {
-    const rows = await q(sb.rpc("web_board", { gid: G() }));
+    // 서버 규칙(12/09): 서버보스는 서버('포세1')마다, 인터보스는 서버 그룹('포세')마다. 기본 = 내 서버 · 내 서버 그룹
+    //   서버 고르기 칸 = 봇 주인 · 마스터 · 수퍼바이저만 (web_srv_can_pick). 나머지는 DB가 내 서버 · 내 서버 그룹만 줌
+    const [all, mine, canPick] = await Promise.all([q(sb.rpc("web_board", { gid: G() })), q(sb.rpc("web_my_scopes", { gid: G() })),
+      q(sb.rpc("web_srv_can_pick", { gid: G() }))]);
+    const scopes = [...new Set(all.map((r) => r.scope).filter(Boolean))].sort();
+    const pick = !canPick ? scopes : state.boardScopes && state.boardScopes.gid === G() ? state.boardScopes.list
+      : (mine || []).filter((x) => scopes.includes(x)).length ? mine : scopes;
+    const rows = all.filter((r) => !r.scope || pick.includes(r.scope));
     const nowMs = Date.now();
     const when = (at) => {
       const p = kstParts(at), t = kstParts(new Date().toISOString());
@@ -1548,7 +1709,15 @@
       : `${r.kind === "schedule" ? "🗓️" : "⏳"} <b>${esc(r.label)}</b> — <b>${when(r.at)}</b> 출현${left(r.at)}`;
     v.innerHTML = `<div class="card"><h2>⚔️ 보스 현황</h2>
       <p class="muted small">읽기 전용이에요. 컷 · 보스 설정은 디스코드에서 해요. 30초마다 갱신돼요.</p>
-      <div class="board-list">${rows.map((r) => `<div>${line(r)}</div>`).join("") || `<p class="muted">등록된 보스가 없어요.</p>`}</div></div>`;
+      ${canPick && scopes.length > 1 ? `<div class="chips">${scopes.map((sc) => `<label><input type="checkbox" class="b-scope" value="${esc(sc)}" ${pick.includes(sc) ? "checked" : ""}> ${esc(sc)}${(mine || []).includes(sc) ? " (내 서버)" : ""}</label>`).join("")}</div>` : ""}
+      ${(scopes.length > 1 ? scopes.filter((sc) => pick.includes(sc)) : [null]).map((sc) => {
+        const list = rows.filter((r) => sc === null || r.scope === sc);
+        return `${sc ? `<h3>${esc(sc)}</h3>` : ""}<div class="board-list">${list.map((r) => `<div>${line(r)}</div>`).join("") || `<p class="muted">아직 시각이 없어요 (첫 컷 대기).</p>`}</div>`;
+      }).join("") || `<p class="muted">등록된 보스가 없어요.</p>`}</div>`;
+    v.querySelectorAll(".b-scope").forEach((c) => (c.onchange = () => {
+      state.boardScopes = { gid: G(), list: [...v.querySelectorAll(".b-scope:checked")].map((x) => x.value) };
+      memberBoardTab(v);
+    }));
   }
 
   async function memberAttendanceTab(v) {
@@ -1571,7 +1740,8 @@
     }
     // 기록은 전부, counted = 서버 출석 보기(관리자가 정함: 파머스/워페어 + 베이직/프랙티스)에 드는지 — 시트 · 봇과 같게 출석 / 전체 둘 다
     const rows = await q(sb.rpc("web_my_attendance", { gid: G(), s: start, e: end }));
-    const all = rows.filter((r) => r.category !== "event" && !r.off);     // 레이드 Off 보스 기록은 전체에서도 안 셈 (목록엔 '안 셈')
+    const all = rows.filter((r) => r.category !== "event" && !r.off && !r.fail_off);     // 레이드 Off 보스 · 처치 실패(내 길드가 안 셈)는 전체에서도 안 셈 (목록엔 '안 셈')
+    const failCard = await attFailCard();
     const counted = all.filter((r) => r.counted !== false);
     const nb = counted.filter((r) => r.category === "battle").length;
     const icon = { battle: "🛡️", event: "📋" };
@@ -1580,9 +1750,10 @@
         <select id="a-period"><option value="month" ${state.period === "month" ? "selected" : ""}>월별</option>
           ${segs.map((sg, i) => `<option value="seg:${i}" ${state.period === `seg:${i}` ? "selected" : ""}>📍 ${esc(sg.label)}</option>`).join("")}</select>
         <input type="month" id="a-month" value="${month}" ${state.period === "month" ? "" : "hidden"}></div>
-      <p class="muted">${esc(label)} · 출석 <b>${counted.length}회</b> (⚔️ 보스레이드 ${counted.length - nb} · 🛡️ 전투 ${nb}) · 전체 ${all.length}회${rows.some((r) => r.category === "event") ? ` · 📋 콘텐츠 ${rows.filter((r) => r.category === "event").length}회` : ""}${rows.some((r) => r.off) ? ` · 안 셈(레이드 Off 보스) ${rows.filter((r) => r.off).length}회` : ""}</p>
-      <p class="muted small">출석 = 서버 출석 보기에 든 것 · 전체 = 빠진 보스 · 전투까지. '출석 제외'는 기록은 있지만 출석에는 안 세는 거예요.</p>
-      <div class="board-list">${rows.map((r) => `<div><span class="muted">${fmtDate(r.at)}</span> ${icon[r.category] || "⚔️"} ${esc(r.label)}${r.off ? ` <span class="badge off">안 셈</span>` : r.category !== "event" && r.counted === false ? ` <span class="badge off">출석 제외</span>` : ""}</div>`).join("") || `<p class="muted">기록 없음</p>`}</div></div>`;
+      <p class="muted">${esc(label)} · 출석 <b>${counted.length}회</b> (⚔️ 보스레이드 ${counted.length - nb} · 🛡️ 전투 ${nb}) · 전체 ${all.length}회${rows.some((r) => r.category === "event") ? ` · 📋 콘텐츠 ${rows.filter((r) => r.category === "event").length}회` : ""}${rows.some((r) => r.off) ? ` · 안 셈(레이드 Off 보스) ${rows.filter((r) => r.off).length}회` : ""}${rows.some((r) => r.fail_off && !r.off) ? ` · 안 셈(처치 실패) ${rows.filter((r) => r.fail_off && !r.off).length}회` : ""}</p>
+      <p class="muted small">출석 = 디스코드 서버 출석 보기에 든 것 · 전체 = 빠진 보스 · 전투까지. '출석 제외'는 기록은 있지만 출석에는 안 세는 거예요.</p>
+      <div class="board-list">${rows.map((r) => `<div><span class="muted">${fmtDate(r.at)}</span> ${icon[r.category] || "⚔️"} ${esc(r.label)}${r.failed ? ` <span class="badge off">처치 실패</span>` : ""}${r.off || r.fail_off ? ` <span class="badge off">안 셈</span>` : r.category !== "event" && r.counted === false ? ` <span class="badge off">출석 제외</span>` : ""}</div>`).join("") || `<p class="muted">기록 없음</p>`}</div></div>${failCard.html}`;
+    failCard.wire(v);
     $("#a-month").onchange = (e) => { state.month = e.target.value; render(); };
     $("#a-period").onchange = (e) => { state.period = e.target.value; render(); };
   }
@@ -1593,7 +1764,7 @@
     v.innerHTML = `
       <div class="card">
         <h2>✒️ 버추얼 벨라 (게임 화면 위 도우미 앱)</h2>
-        ${pm.on ? "" : `<p style="color:var(--warn)">이 서버는 아직 버추얼 벨라를 켜지 않았어요. 관리자에게 물어보세요.</p>`}
+        ${pm.on ? "" : `<p style="color:var(--warn)">이 디스코드 서버는 아직 버추얼 벨라를 켜지 않았어요. 관리자에게 물어보세요.</p>`}
         <ul class="vb-steps">
           <li><a href="vb-install.html" target="_blank" rel="noopener"><b>윈도우 설치 안내</b></a> — 폴더 준비 · 신뢰 등록 파일(bella_cert) · 백신 예외 · 되돌리기</li>
           <li><b>로그인</b> — 디스코드에서 <code>/벨라봇 인증</code> → 받은 코드를 앱 로그인 화면에 입력</li>
@@ -1609,7 +1780,7 @@
         ${pm.white ? `<p class="muted small">여기 넣은 닉네임은 데스노트에 있어도 적대 알림이 안 떠요. 나만 보여요.</p>
           <div class="members">${whites.map((w) => `<span class="member">${esc(w.name)}<button title="빼기" data-wdel="${esc(w.name)}">×</button></span>`).join("") || `<span class="muted small">비어 있어요</span>`}</div>
           <div class="row"><input id="w-new" placeholder="게임 닉네임"><button id="w-add">넣기</button></div>`
-          : `<p class="muted small">🔒 이 서버는 관리자만 화이트리스트를 등록할 수 있어요.</p>`}
+          : `<p class="muted small">🔒 이 디스코드 서버는 관리자만 화이트리스트를 등록할 수 있어요.</p>`}
       </div>`;
     vbDownload($("#vb-dl"), pm);
     myNotes($("#my-notes"));
@@ -1633,10 +1804,10 @@
     const nm = Object.fromEntries(users.map((u) => [u.user_id, u.display_name]));
     if (rows === null) { box.innerHTML = `<h2>🧪 베타 테스터</h2><p class="muted small">⚠️ 명단을 불러오지 못했어요. 새로고침해 주세요.</p>`; return; }
     const have = new Set(rows.map((r) => r.user_id));
-    box.innerHTML = `<h2>🧪 베타 테스터 <span class="muted small">(봇 주인만 · 모든 서버 공통)</span></h2>
-      <p class="muted small">베타 = 앱이 찰칵마다 사진을 PC · 폰에 남겨요. 베타가 아니면 끝까지 전송 못 한 사진만 남아요. 서버 관리자는 바꿀 수 없어요.</p>
+    box.innerHTML = `<h2>🧪 베타 테스터 <span class="muted small">(봇 주인만 · 모든 디스코드 서버 공통)</span></h2>
+      <p class="muted small">베타 = 앱이 찰칵마다 사진을 PC · 폰에 남겨요. 베타가 아니면 끝까지 전송 못 한 사진만 남아요. 디스코드 서버 관리자는 바꿀 수 없어요.</p>
       <div class="members">${rows.map((r) => `<span class="member">${esc(nm[r.user_id] || r.user_id)} <span class="muted small">${esc(r.user_id)}</span><button title="빼기" data-bdel="${esc(r.user_id)}">×</button></span>`).join("") || `<span class="muted small">아무도 없어요</span>`}</div>
-      <div class="row"><select id="vb-beta-pick"><option value="">+ 이 서버 멤버에서 고르기</option>
+      <div class="row"><select id="vb-beta-pick"><option value="">+ 이 디스코드 서버 멤버에서 고르기</option>
           ${users.filter((u) => !have.has(u.user_id)).map((u) => `<option value="${esc(u.user_id)}">${esc(u.display_name)}</option>`).join("")}</select>
         <input id="vb-beta-id" placeholder="또는 디스코드 ID (숫자)" inputmode="numeric" style="width:14em"><button id="vb-beta-add">넣기</button></div>`;
     const add = async (id) => {
@@ -1680,7 +1851,7 @@
       if (!pm?.["download_" + k]) return `<div class="row" style="margin:8px 0"><b>${ic} ${nm}</b>
           <span class="muted small">🔒 받기 권한이 없어요 — 관리자에게 받기 권한을 켜 달라고 해 주세요.</span></div>`;
       if (!r) return `<div class="row" style="margin:8px 0"><b>${ic} ${nm}</b>
-          <span class="muted small">아직 이 서버에 내보낸 ${nm}이 없어요.</span></div>`;
+          <span class="muted small">아직 이 디스코드 서버에 내보낸 ${nm}이 없어요.</span></div>`;
       return `<div class="row" style="margin:8px 0"><button class="primary" data-get="${esc(r.path)}">${ic} ${nm} 받기 (${esc(buildTag(r.path))})</button>
           <span class="muted small">${os} · ${mb(r.size)} · 올린 날 ${fmtDate(r.uploaded_at)} · ${guide[k]}</span></div>
         ${k === "win" ? `<p class="muted small">받은 zip 을 풀어 윈도우 설치 안내대로 해 주세요.</p>`
@@ -1733,7 +1904,7 @@
       vbBuilds(box, st, after); after();
     };
     box.querySelectorAll("[data-del]").forEach((b) => (b.onclick = async () => {
-      if (!confirm(`${b.dataset.del} 을(를) 지울까요? 이 빌드를 고른 서버는 받기가 안 보여요.`)) return;
+      if (!confirm(`${b.dataset.del} 을(를) 지울까요? 이 빌드를 고른 디스코드 서버는 받기가 안 보여요.`)) return;
       const { error } = await sb.storage.from(VB_BUCKET).remove([b.dataset.del]);
       if (error) return toast(`지우기 실패: ${error.message}`, "red");
       toast("지웠어요"); vbBuilds(box, st, after); after();
@@ -1759,6 +1930,6 @@
 
   const TABS = { bosses: bossesTab, settings: settingsTab, battles: battlesTab, attendance: attendanceTab, match: matchTab, admins: adminsTab, servers: serversTab, vbella: vbellaTab, dividend: (v) => window.bellaDividend(v) };
   // 설정 도우미(setup-helper.js)가 각 카드와 같은 함수 · 상수로 읽고 저장하게 빌려줌
-  window.BELLA_WEB = { sb, q, G, state, toast, render, segmentsOf, kstParts, fmtDate, suggestCats, cleanCats, BATTLE_TYPES, FARM_DEFAULT, FB_GROUPS, FB_REC, FB_MAX, buildTag, mb };
+  window.BELLA_WEB = { sb, q, G, state, toast, render, segmentsOf, kstParts, fmtDate, suggestCats, cleanCats, unionBox, srvTableCards, esc, pad, localToKst, kstToLocal, BATTLE_TYPES, FARM_DEFAULT, FB_GROUPS, FB_REC, FB_MAX, buildTag, mb };
   start();
 })();

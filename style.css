@@ -49,13 +49,13 @@ main { flex: 1 0 auto; width: 100%; }
   -webkit-mask-image: linear-gradient(180deg, transparent, #000 42%);
           mask-image: linear-gradient(180deg, transparent, #000 42%);
 }
-.hero-inner { width: 100%; max-width: 1100px; margin: 0 auto; padding: 18px 16px; display: flex; gap: 14px; align-items: center; }
+.hero-inner { width: 100%; max-width: 1480px; margin: 0 auto; padding: 18px 16px; display: flex; gap: 14px; align-items: center; }
 .avatar { width: 64px; height: 64px; border-radius: 50%; border: 2px solid var(--accent); }
 h1 { margin: 0; font-size: 24px; }
 .sub { margin: 0; color: var(--muted); }
 .me { margin-left: auto; display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 14px; }
 .me img { width: 28px; height: 28px; border-radius: 50%; }
-main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+main { max-width: 1480px; margin: 0 auto; padding: 16px; }   /* 12/10: 1100 → 1480, 보스 표 버튼이 한 줄로 */
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; margin-bottom: 16px; }
 .card h2 { margin: 0 0 6px; font-size: 18px; }
 .center { text-align: center; padding: 36px 18px; }
@@ -65,6 +65,7 @@ main { max-width: 1100px; margin: 0 auto; padding: 16px; }
 /* 지금 보는 서버가 늘 보이게: 서버 선택 · 탭 줄을 위에 고정 (시험 서버에 잘못 저장한 일 뒤) */
 #main .toolbar { position: sticky; top: 0; z-index: 20; background: var(--bg); padding: 8px 0; border-bottom: 1px solid var(--line); }
 #guild { font-weight: 700; border: 1px solid var(--accent); }
+.guild-pick { display: flex; align-items: center; gap: 6px; }
 .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
 .tabs button { background: transparent; border: 1px solid var(--line); color: var(--muted); }
 .tabs button.active { background: var(--accent); color: #1a1033; border-color: var(--accent); font-weight: 700; }
@@ -87,6 +88,21 @@ tr.hidden-boss td { opacity: .55; }
 .badge { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 12px; background: var(--panel-2); border: 1px solid var(--line); white-space: nowrap; }
 .badge.boss { color: var(--accent); } .badge.battle { color: #60a5fa; } .badge.off { color: var(--warn); }
 .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+/* 표 칸에 .row 를 주면 칸이 표에서 빠져 버튼이 세로로 쌓임 → 표 칸은 그대로 두고 버튼만 한 줄로 (12/10) */
+td.row { display: table-cell; white-space: nowrap; }
+td.row > * + * { margin-left: 6px; }
+/* 모바일: 보스 표는 줄마다 카드로 접음 (옆으로 밀지 않게, 12/10) */
+@media (max-width: 760px) {
+  main { padding: 10px; }
+  td.row { white-space: normal; }
+  table:has(tr[data-name]) thead { display: none; }
+  tr[data-name] { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  tr[data-name] > td { display: block; border: 0; padding: 0; }
+  tr[data-name] > td:nth-child(2) { flex: 1 1 calc(100% - 40px); }
+  tr[data-name] input, tr[data-name] select { width: auto; max-width: 44vw; }
+  tr[data-name] > td.row { flex-basis: 100%; }
+}
+tr[data-name] > td:nth-child(2) { white-space: nowrap; }   /* 보스 이름이 세로로 쌓이지 않게 */
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
 label.field { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 13px; }
 label.field > * { color: var(--text); }
@@ -237,3 +253,4 @@ tr.sortable-ghost { opacity: .4; }
 /* 설정 탭: 카드마다 저장 (오른쪽 아래) · 바꾼 것 있음 */
 .card-save { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin: 12px 0 0; }
 .card-save .dirty-note { color: var(--warn, #f0b429); }
+.member.off { opacity: .6; text-decoration: line-through; }

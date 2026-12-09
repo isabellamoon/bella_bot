@@ -20,7 +20,7 @@ html{background:var(--bg)}
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--ink);font-family:var(--font);padding-block:20px 40px;
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
-main{max-width:980px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+main{max-width:1480px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
 h1{margin:0;font-size:22px;letter-spacing:-.01em;text-wrap:balance}
 .sub{margin:2px 0 0;color:var(--muted);font-size:13px}
 .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
@@ -62,21 +62,29 @@ h1{margin:0;font-size:22px;letter-spacing:-.01em;text-wrap:balance}
 let DATA = [], people = [], synced = "";
 const TABS = [["all","전체","--g-all"],["아래","아래","--g-area"],["폭군","폭군","--g-tyr"],["단검","단검","--g-dag"]];
 const KEYS = ["아래","폭군","단검"];
+// 한 길드가 서버로 갈리면 '아래1' · '아래2'처럼 길드 이름 바로 뒤 번호 — 봇 dcm.group_of 와 같은 규칙 (12/10).
+//   번호 붙은 역할 · 별명은 따로, 번호 없으면 지금처럼, 번호가 여럿 다르면 짐작 안 하고 길드 이름만
+const NUM = (k) => new RegExp(`^\\s*${k}\\s*([0-9])(?![0-9])`);
+const numbered = (k, texts) => { const ns = new Set(texts.map((t) => (t.match(NUM(k)) || [])[1]).filter(Boolean)); return ns.size === 1 ? k + [...ns][0] : k; };
+const baseOf = (g) => (g || "").replace(/[0-9]$/, "");
 const groupOf = (n, roles, grp) => {
   if (grp) return grp;                                          // 사람별 지정(봇 guild_map)이 있으면 그것
   const segs = n.split("/").map((x) => x.trim());
   const s = n.replace(/^[\s\[\(]+/, "");
-  if (segs.includes("단검") || s.startsWith("단검")) return "단검";   // 단검은 별명: '/' 로 나눈 조각이 정확히 단검이거나 앞에 붙음
+  if (segs.includes("단검") || s.startsWith("단검"))             // 단검은 별명: '/' 로 나눈 조각이 정확히 단검이거나 앞에 붙음
+    return numbered("단검", [...segs.filter((x) => x.startsWith("단검")), s]);
   const r = roles || [];
-  if (r.includes("폭군 길드")) return "폭군";                     // 그 밖에는 역할 우선 (별명 앞글자가 달라도 역할대로)
-  if (r.some((x) => x.startsWith("아래"))) return "아래";
+  if (r.includes("폭군 길드") || r.some((x) => NUM("폭군").test(x))) return numbered("폭군", r);   // 그 밖에는 역할 우선
+  if (r.some((x) => x.startsWith("아래"))) return numbered("아래", r);
   if (r.includes("중립 길드")) return "중립";
-  return KEYS.find((k) => s.startsWith(k)) || KEYS.find((k) => n.includes(k)) || "";   // 역할이 없으면 별명으로
+  const k = KEYS.find((k) => s.startsWith(k));                  // 역할이 없으면 별명으로
+  if (k) return numbered(k, [s]);
+  return KEYS.find((k) => n.includes(k)) || "";
 };
 const RAW = (m) => Array.isArray(m.roles) ? m.roles : String(m.roles || "").split("|");
 const ROLE = (r) => r.filter((x) => x === "아래 간부" ? true : x === "관리자").map((x) => x.replace("아래 ", ""));
 const build = () => { people = DATA.map((m) => ({ nick: m.nick.trim(), g: groupOf(m.nick, RAW(m), m.grp), roles: ROLE(RAW(m)) })).sort((a, b) => a.nick.localeCompare(b.nick, "ko")); };
-const cnt = (k) => k === "all" ? people.length : people.filter((p) => p.g === k).length;
+const cnt = (k) => k === "all" ? people.length : people.filter((p) => baseOf(p.g) === k).length;
 const $ = (s) => document.querySelector(s);
 let cur = "all";
 const HASH = { all: "all", area: "아래", tyrant: "폭군", dagger: "단검" };
@@ -86,10 +94,10 @@ function draw() {
   $("#tabs").innerHTML = TABS.map(([k, t, c]) =>
     `<button class="tab" role="tab" aria-selected="${cur === k}" data-k="${k}" style="--c:var(${c})"><b>${t}</b><span>${cnt(k)}</span></button>`).join("");
   const term = $("#q").value.trim().toLowerCase();
-  const rows = people.filter((p) => (cur === "all" || p.g === cur) && (!term || p.nick.toLowerCase().includes(term)));
-  const color = (g) => { const t = TABS.find((x) => x[0] === g); return t ? `var(${t[2]})` : "var(--muted)"; };
+  const rows = people.filter((p) => (cur === "all" || baseOf(p.g) === cur) && (!term || p.nick.toLowerCase().includes(term)));
+  const color = (g) => { const t = TABS.find((x) => x[0] === baseOf(g)); return t ? `var(${t[2]})` : "var(--muted)"; };
   $("#list").innerHTML = rows.map((p) => `<div class="m" style="--c:${color(p.g)}"><span class="nm"></span>
-      <span class="meta">${cur === "all" ? `<span class="tag">${p.g || "그 외"}</span>` : ""}${p.roles.map((r) => `<span class="role">${r}</span>`).join("")}</span></div>`).join("")
+      <span class="meta">${cur === "all" || p.g !== cur ? `<span class="tag">${p.g || "그 외"}</span>` : ""}${p.roles.map((r) => `<span class="role">${r}</span>`).join("")}</span></div>`).join("")
     || `<div class="empty" style="grid-column:1/-1">${term ? "검색에 맞는 닉네임이 없어요." : "이 길드 닉네임이 없어요."}</div>`;
   [...$("#list").querySelectorAll(".nm")].forEach((el, i) => { el.textContent = rows[i].nick; });
   $("#cnt").textContent = `${rows.length}명`;
