@@ -287,3 +287,23 @@ input[type=checkbox], input[type=radio] { min-width: 0; width: auto; }
 .u-add { padding-left: 5em; margin-top: 6px; }
 @media (max-width: 760px) { .u-rec, .u-past, .u-add { padding-left: 0; } .u-now .u-name { display: block; } }
 .u-add .u-k { display: inline-flex; flex-direction: column; gap: 2px; }
+
+/* 시즌 서버 설정 표 (12/10): 길드 한 줄 = 길드 · 지금 서버 · 서버 기록 · 서버 이전 넣기 */
+.u-tbl { display: grid; grid-template-columns: 5em 9em minmax(0, 1fr) auto; column-gap: 16px; align-items: center; margin: 8px 0 12px; }
+.u-tbl > .u-h { font-size: 12px; color: var(--muted); padding: 0 0 6px; border-bottom: 1px solid var(--line); }
+.u-tbl > .u-g { display: contents; }
+.u-tbl .u-c { padding: 10px 0; border-bottom: 1px solid var(--line); align-self: stretch; display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+.u-tbl .u-name { font-weight: 700; }
+.u-tbl .u-srvnow { font-size: 16px; }
+.u-tbl .u-recs .u-rec { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 2px 0; }
+.u-tbl .u-recs .u-rec button { padding: 2px 8px; font-size: 12px; }
+.u-tbl .u-add { flex-direction: row; align-items: center; gap: 8px; flex-wrap: nowrap; }
+.u-tbl .u-add > select.u-srv { width: 11em; }
+.u-tbl .u-add > input.u-since { width: 10.5em; flex: 0 0 auto; }
+.u-tbl .u-add > label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+@media (max-width: 760px) {
+  .u-tbl { grid-template-columns: minmax(0, 1fr); }
+  .u-tbl > .u-h { display: none; }
+  .u-tbl .u-c { border-bottom: 0; padding: 4px 0; }
+  .u-tbl .u-add { flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+}

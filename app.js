@@ -583,26 +583,29 @@
         <span class="muted small">${esc(r.set_by_name || "")}</span>
         ${state.botOwner ? `<button class="small" data-conf="${r.id}" data-on="${r.confirmed ? 0 : 1}">${r.confirmed ? "확정 풀기" : "확정"}</button>` : ""}
         ${canDel(r) ? `<button class="small" data-del="${r.id}" data-what="${esc(`${r.grp} · ${fmtFull(r.since)}부터 ${r.server}`)}">빼기</button>` : ""}</div>`;
+    // 표 한 장 (12/10 사용자): 길드 한 줄 = 길드 · 지금 서버 · 서버 기록(앞날 · 지난 기록 접음, 줄마다 확정 · 빼기) · 서버 이전 넣기
+    //   .u-g 는 display:contents 라 격자 칸은 그대로 맞고, 넣기 단추의 closest(".u-g") 도 그대로 씀
     const guildBlock = (g) => {
       const recs = un.filter((r) => r.grp === g && r.server), cur = recs.find((r) => r.now);
       const fut = recs.filter((r) => !r.now && ahead(r)), past = recs.filter((r) => !r.now && !ahead(r));
       return `<div class="u-g" data-grp="${esc(g)}">
-        <div class="u-now"><span class="u-name">${esc(g)}</span>${cur ? `지금 서버: <b>${esc(cur.server)}</b> <span class="muted">(${fmtFull(cur.since)}부터)</span>` : `<span class="muted">서버 미정</span>`}</div>
-        ${cur ? recLine(cur) : ""}${fut.map(recLine).join("")}
-        ${past.length ? `<details class="u-past"><summary class="small">지난 기록 ${past.length}개</summary>${past.map(recLine).join("")}</details>` : ""}
-        <div class="u-add"><span class="small muted">서버 이전 넣기</span>
-          <div class="row"><label class="u-k"><span class="small muted">서버</span><select class="u-srv">${srvOpts("")}</select></label>
-            <label class="u-k"><span class="small muted">서버 이전 날짜 (비우면 오늘)</span><input type="date" class="u-since" title="이 서버로 옮긴 날짜 (그날 00:00부터). 비우면 오늘, 앞날로 미리 넣어도 돼요"></label>
-            ${state.botOwner ? `<label class="small"><input type="checkbox" class="u-conf"> 확정</label>` : ""}
-            <button class="primary u-save">넣기</button></div></div>
+        <div class="u-c u-name">${esc(g)}</div>
+        <div class="u-c">${cur ? `<b class="u-srvnow">${esc(cur.server)}</b><br><span class="muted small">${fmtFull(cur.since)}부터</span>` : `<span class="muted">서버 미정</span>`}</div>
+        <div class="u-c u-recs">${cur ? recLine(cur) : ""}${fut.map(recLine).join("")}
+          ${past.length ? `<details class="u-past"><summary class="small">지난 기록 ${past.length}개</summary>${past.map(recLine).join("")}</details>` : ""}</div>
+        <div class="u-c u-add"><select class="u-srv">${srvOpts("")}</select>
+          <input type="date" class="u-since" title="이 서버로 옮긴 날짜 (그날 00:00부터). 비우면 오늘, 앞날로 미리 넣어도 돼요">
+          ${state.botOwner ? `<label class="small"><input type="checkbox" class="u-conf"> 확정</label>` : ""}
+          <button class="primary u-save">넣기</button></div>
       </div>`;
     };
     const again = () => unionBox(box, textChans);
     const ctx = { gid, srvList, chans, turns, textChans, again };
     box.innerHTML = `
       ${servers.length ? "" : `<p class="muted small">⚠️ 서버 표가 비어 있어요. 봇 주인 · 마스터가 '디스코드 서버' 탭의 서버 표에 공지 「서버 현황 안내」의 서버를 넣으면 고를 수 있어요.</p>`}
-      ${grps.map(guildBlock).join("") || `<p class="muted small">아래 닉네임 규칙의 길드 꼬리표(키워드)에 길드를 넣고 저장하면 길드마다 줄이 생겨요.</p>`}
-      <p><b>이 연합은 서버 ${srvList.length}개</b>${undecided.length ? ` · 서버 미정: ${undecided.map(esc).join(" · ")}` : ""}</p>
+      ${grps.length ? `<div class="u-tbl"><div class="u-h">길드</div><div class="u-h">지금 서버</div><div class="u-h">서버 기록</div><div class="u-h">서버 이전 넣기 (서버 · 날짜, 비우면 오늘)</div>
+        ${grps.map(guildBlock).join("")}</div>` : `<p class="muted small">아래 닉네임 규칙의 길드 꼬리표(키워드)에 길드를 넣고 저장하면 길드마다 줄이 생겨요.</p>`}
+      <p><b>연합이 배치된 서버는 총 ${srvList.length}개입니다.</b>${undecided.length ? ` · 서버 미정: ${undecided.map(esc).join(" · ")}` : ""}</p>
       ${Object.entries(byGroup).map(([grp, svs]) => `<div class="small">서버 그룹 <b>${esc(grp)}</b>: ${svs.map((sv) => `${esc(sv)} (${bySrv[sv].grps.map(esc).join(" · ")})`).join(" / ")}
         ${svs.length > 1 ? `<span class="muted"> — 인터보스를 같이 봐요</span>` : ""}</div>`).join("")}
       ${CT ? CT.html(ctx) : ""}`;
