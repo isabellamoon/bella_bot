@@ -57,15 +57,61 @@
   const span = (a, b) => `${isoDay(a)} ~ ${addDay(isoDay(b), -1)}`;
   const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 
-  let ui = { view: null, grp: null, rid: null, gid: null };
+  let ui = { view: null, grp: null, rid: null, gid: null, vers: {}, seen: {}, uid: null };
+
+  // 동시 저장 충돌 (사용자 지시 12/09): 쓰기 함수는 화면을 열 때 받은 버전표(_vers)를 같이 보냄.
+  // 그 뒤 다른 사람이 저장했으면 서버가 저장하지 않고 누가 · 언제를 돌려줌 → 물어봄 (예 = 덮어쓰기, 아니오 = 최신으로 다시 불러오기)
+  const WRITES = new Set(["div_union_set", "div_role_set", "div_round_save", "div_income_add", "div_income_del", "div_guild_set",
+    "div_guild_open", "div_guild_open_officer", "div_g_save", "div_golden_save", "div_golden_set", "div_growth_set", "div_missing_set"]);
+  // 예 / 아니오 창 (앱 웹뷰에서도 되게 confirm() 대신 화면 안 창)
+  const ask = (title, msg) => new Promise((done) => {
+    const o = document.createElement("div");
+    o.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:9999";
+    o.innerHTML = `<div class="card" style="max-width:420px;margin:16px"><h2>${esc(title)}</h2><p>${esc(msg)}</p>
+      <div class="row"><button class="primary" data-a="1">예</button><button data-a="0">아니오</button></div></div>`;
+    o.querySelectorAll("[data-a]").forEach((b) => (b.onclick = () => { o.remove(); done(b.dataset.a === "1"); }));
+    document.body.appendChild(o);
+  });
 
   window.bellaDividend = async function (v) {
     const W = window.BELLA_WEB, { sb, q, G } = W;
     // 웹 = 디스코드 로그인으로 함수를 바로 부름 · 앱(Ask2Bella · Bella-GRP) = BELLA_WEB.tok(코드 로그인 토큰)이 있으면 div_t 로 감쌈
-    const rpc = (fn, args) => W.tok ? q(sb.rpc("div_t", { tok: W.tok, fn, args: args || {} })) : q(sb.rpc(fn, { gid: G(), ...args }));
+    const call = (fn, args) => W.tok ? q(sb.rpc("div_t", { tok: W.tok, fn, args: args || {} }))
+      : WRITES.has(fn) ? q(sb.rpc("div_w", { gid: G(), fn, args: args || {} })) : q(sb.rpc(fn, { gid: G(), ...args }));
+    const again = () => window.bellaDividend(v);
+    const rpc = async (fn, args, force) => {
+      if (!WRITES.has(fn)) return call(fn, args);
+      const res = await call(fn, { ...(args || {}), _vers: ui.vers, ...(force ? { _force: true } : {}) });
+      if (res && res._conflict) {
+        const c = res._conflict;
+        if (await ask(`방금 ${c.name}님이 저장하셨어요`, `${c.name}님이 작업한 버전을 덮어씁니다. 진행할까요?`)) return rpc(fn, args, true);
+        again();                       // 아니오: 저장 안 하고 최신으로 다시 불러오기
+        return new Promise(() => {});  // 부른 쪽의 다음 동작(다시 그리기 등)은 멈춤
+      }
+      if (res && res._unit) { ui.vers[res._unit] = { v: res._v, by: ui.uid }; return res.r; }
+      return res;
+    };
     if (G() !== DIV_GID) { v.innerHTML = `<div class="card muted">이 서버에서는 쓰지 않는 기능이에요.</div>`; return; }
     const me = await rpc("div_me");
     if (!me || !me.on) { v.innerHTML = `<div class="card muted">이 서버 길드원만 볼 수 있어요.</div>`; return; }
+    ui.vers = me.vers || {}; ui.uid = me.uid;
+    // 창에 다시 포커스가 오면 한 번 가볍게 확인 (계속 폴링하지 않음)
+    ui.onFocus = async () => {
+      if (Date.now() - (ui.lastCheck || 0) < 5000) return;
+      ui.lastCheck = Date.now();
+      const now = await call("div_ver_get").catch(() => null);
+      const mine = (u, x) => ui.view === "union" ? !x.grp && u !== "roles" : ui.view === "roles" ? u === "roles" : ui.view.startsWith("g:") && x.grp === ui.view.slice(2);
+      Object.entries(now || {}).forEach(([u, x]) => {
+        if (x.by === ui.uid || Number(x.v) === Number((ui.vers[u] || {}).v || 0) || ui.seen[u + "@" + x.v] || !mine(u, x)) return;
+        ui.seen[u + "@" + x.v] = true;
+        W.toast(`방금 ${x.name}님이 저장하셨어요`);
+      });
+    };
+    if (!window.__dvFocus && window.addEventListener) {
+      window.__dvFocus = true;
+      window.addEventListener("focus", () => ui.onFocus && ui.onFocus());
+      document.addEventListener && document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && ui.onFocus && ui.onFocus());
+    }
     const ledgers = (me.beta_grps || []).filter((g) => (me.officer_of || []).includes(g));
     // 길드장부 탭: 쓰는 길드(운영진) + '길드원 공개'가 켜진 내 길드(보기만)
     const gtabs = me.my_open && me.grp && !ledgers.includes(me.grp) ? [...ledgers, me.grp] : ledgers;
@@ -78,7 +124,6 @@
     v.innerHTML = nav + `<div id="dv-body"><div class="card muted">불러오는 중…</div></div>`;
     v.querySelectorAll("[data-dv]").forEach((b) => (b.onclick = () => { ui.view = b.dataset.dv; ui.rid = null; window.bellaDividend(v); }));
     const body = v.querySelector("#dv-body");
-    const again = () => window.bellaDividend(v);
     try {
       if (ui.view === "my") await myView(body, rpc);
       else if (ui.view === "roles") await rolesView(body, rpc, again, me);
@@ -211,7 +256,7 @@
     const val = (v, k) => (k === "growth" || k === "growth_rule") && v && typeof v === "object" ? ruleText(v) : k === "weight" && v != null ? wpct(v) : v == null || v === "" ? "∅" : Array.isArray(v)
       ? (v.length && typeof v[0] === "object" ? `${v.length}건` : v.join(", ") || "∅")
       : typeof v === "object" ? JSON.stringify(v) : String(v);
-    const LBL = { grp: "길드", name: "이름", user_id: "디스코드 id", role: "권한", scope: "목록", weight: "가중치", fee: "세비", share: "몫", fee_total: "세비 합", pool: "세비 뒤 나눌 돈", short: "모자란 돈", memo: "메모", note: "메모",
+    const LBL = { grp: "길드", name: "이름", user_id: "디스코드 id", role: "권한", scope: "목록", weight: "가중치", fee: "세비", share: "몫", fee_total: "세비 합", by: "앞서 저장한 사람", fn: "저장한 곳", pool: "세비 뒤 나눌 돈", short: "모자란 돈", memo: "메모", note: "메모",
       kind: "항목", amount: "금액", boss: "보스", from_at: "시작", to_at: "끝", method: "방식", target_grp: "받는 길드", status: "상태",
       net: "분배 대상 합", remainder: "남은 양", shares: "몫", extra: "길드 수입", received: "받은 몫", bosses: "보스", approve: "결정 방식",
       deductions: "공제", remainder_to_fund: "남은 양 운영비로", deduct_total: "공제 합", distributable: "분배액", base: "받은 몫 + 길드 수입",
