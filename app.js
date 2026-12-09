@@ -610,10 +610,20 @@
     ["input", "change"].forEach((ev) => box.addEventListener(ev, (e) => e.stopPropagation()));
     box.querySelectorAll(".u-save").forEach((b) => (b.onclick = async () => {
       const tr = b.closest(".u-g"), g = tr.dataset.grp, srv = tr.querySelector(".u-srv").value;
-      if (!srv) { toast("서버를 골라 주세요", true); return; }
-      const day = tr.querySelector(".u-since").value, since = day ? `${day}T00:00:00+09:00` : null, conf = !!(tr.querySelector(".u-conf") || {}).checked;
+      // 말없이 다른 값을 넣지 않음 (사용자 12/10, 25023 · 25051): 서버 안 고름 · 날짜 형식 틀림 = 막고 이유, 빈 날짜 = 오늘로 넣을지 먼저 물음, 넣은 값 그대로 보여 줌
+      if (!srv) { toast(`${g}: 서버를 골라 주세요 — 안 넣었어요`, true); return; }
+      const inp = tr.querySelector(".u-since"), conf = !!(tr.querySelector(".u-conf") || {}).checked;
+      let day = inp.value;
+      if (inp.validity && inp.validity.badInput) { toast(`${g}: 날짜 형식이 틀렸어요 (예: 2026-12-10) — 안 넣었어요`, true); return; }
+      if (day && !/^\d{4}-\d{2}-\d{2}$/.test(day)) { toast(`${g}: 날짜 형식이 틀렸어요 (예: 2026-12-10) — 안 넣었어요`, true); return; }
+      if (!day) {
+        const t = kstParts(new Date().toISOString()), today = `${t.y}-${pad(t.mo)}-${pad(t.d)}`;
+        if (!confirm(`날짜가 비어 있어요. 오늘(${today})로 넣을까요?`)) { toast(`${g}: 안 넣었어요`); return; }
+        day = today;
+      }
+      const since = `${day}T00:00:00+09:00`;
       await q(sb.rpc("web_guild_server_save", { gid, g, srv, since, confirm: conf }));
-      toast(`${g} → ${srv}${since ? ` (${fmtFull(since)}부터)` : ""}${conf ? " · 확정" : ""}`); again();
+      toast(`넣었어요: ${g} → 서버 ${srv} · ${fmtFull(since)}부터${conf ? " · 확정" : ""}`); again();
     }));
     box.querySelectorAll("button[data-conf]").forEach((b) => (b.onclick = async () => {
       await q(sb.rpc("web_guild_server_confirm", { sid: b.dataset.conf, on_: b.dataset.on === "1" }));
