@@ -30,7 +30,7 @@
   const METHOD = { rotation: "주간 순번", rate: "연합 출석률", boss: "보스별", common: "연합 공동분배" };
   const METHOD_HELP = {
     rotation: "이 회차 수입 전부 → 차례인 길드 (출석 0이어도 받음)",
-    rate: "연합 보스 점수 합 비율로 길드에",
+    rate: "연합 점수 항목(보스 · 전투) 점수 합 비율로 길드에",
     boss: "보스가 붙은 수입마다 그 보스 점수 비율로 길드에",
     common: "길드를 거치지 않고 연합 전체 길드원에게 각자 점수 비율로",
   };
@@ -215,7 +215,7 @@
       kind: "항목", amount: "금액", boss: "보스", from_at: "시작", to_at: "끝", method: "방식", target_grp: "받는 길드", status: "상태",
       net: "분배 대상 합", remainder: "남은 양", shares: "몫", extra: "길드 수입", received: "받은 몫", bosses: "보스", approve: "결정 방식",
       deductions: "공제", remainder_to_fund: "남은 양 운영비로", deduct_total: "공제 합", distributable: "분배액", base: "받은 몫 + 길드 수입",
-      total_score: "점수 합", rows: "받는 사람", yes: "찬성", kinds: "연합 수입 항목", union_bosses: "연합 보스", union_grps: "연합 길드",
+      total_score: "점수 합", rows: "받는 사람", yes: "찬성", kinds: "연합 수입 항목", union_bosses: "연합 점수 항목", union_grps: "연합 길드",
       rotation: "주간 순번", beta_grps: "길드장부 베타", voter_ids: "투표할 운영진",
       member_open: "길드원 공개", open_by_officer: "운영진도 공개 스위치", practice: "연습", growth: "성장도 규칙", growth_rule: "성장도 규칙" };
     const line = (k, t) => `<div><b>${esc(LBL[k] || k)}</b>: ${t}</div>`;
@@ -368,7 +368,7 @@
         <div class="row"><b>메모</b> <input id="dp-note" value="${esc(f.note)}" maxlength="200" style="width:20em" ${draft ? "" : "disabled"}></div>
         <h3>항목 · 금액</h3>
         <table><tr><th>항목</th><th>금액</th><th>보스</th><th>메모</th><th></th></tr>
-          ${(d ? d.income : []).map((i) => `<tr class="${i.on ? "" : "muted"}"><td>${esc(i.kind)}${i.on ? "" : " (연합장부 제외)"}</td><td>${won(i.amount)}</td><td>${esc(i.boss || "")}</td><td>${esc(i.memo)}</td>
+          ${(d ? d.income : []).map((i) => `<tr class="${i.on ? "" : "muted"}"><td>${esc(i.kind)}${i.on ? "" : " (연합장부 제외)"}</td><td>${won(i.amount)}</td><td>${esc((i.boss || "").replace(/^전투:/, "⚔️ "))}</td><td>${esc(i.memo)}</td>
             <td>${draft ? `<button data-idel="${i.id}">−</button>` : ""}</td></tr>`).join("")}
           ${draft ? `<tr class="ed-only"><td><select id="di-kind">${u.kinds.map((k) => `<option>${esc(k.name)}</option>`).join("")}</select></td>
             <td><input id="di-amt" type="number" min="0" step="1" style="width:9em" placeholder="금액"></td>
@@ -383,14 +383,14 @@
         ${!d ? `<p class="muted small">${ed ? "위에 금액을 넣으면 여기 바로 계산이 나와요." : "진행 중인 분배가 없어요."}</p>`
           : f.method === "common" ? "" : shares.length ? `<table><tr><th>받는 곳</th><th>점수 × 가중치 합</th><th>받는 돈</th></tr>
             ${shares.map((s) => `<tr><td>${s.user_id ? `${esc(s.name)} <span class="muted small">(세비 · ${esc(s.grp)})</span>` : `${esc(s.grp)} 길드`}</td><td>${s.score == null ? "" : num(s.score)}</td><td><b>${won(s.amount)}</b></td></tr>`).join("")}</table>`
-          : `<p class="muted small">${f.method === "rotation" ? "받는 길드를 고르세요" : "연합 보스 출석 점수가 없거나 연합 보스를 아직 안 골랐어요 (설정에서 체크)"}</p>`}
-        ${d && f.method !== "rotation" ? `<h3>사람마다 <span class="muted small">(연합 보스 점수)</span></h3>${peopleTable(d.people, { grp: true, amount: f.method === "common", fee: true })}` : ""}
+          : `<p class="muted small">${f.method === "rotation" ? "받는 길드를 고르세요" : "연합 점수 항목 출석 점수가 없거나 연합 점수 항목을 아직 안 골랐어요 (설정에서 체크)"}</p>`}
+        ${d && f.method !== "rotation" ? `<h3>사람마다 <span class="muted small">(연합 점수 항목 점수)</span></h3>${peopleTable(d.people, { grp: true, amount: f.method === "common", fee: true })}` : ""}
         ${d && r.status === "confirmed" ? `<p class="muted small">버리고 남은 양: ${won(r.remainder)}</p>` : ""}
         ${d ? `<p class="row">${draft ? `<button id="dp-confirm" class="primary">확정</button>` : ""}${r.status !== "canceled" ? `<button id="dp-cancel">회차 취소</button>` : ""}</p>` : ""}
         ${d && draft && f.method !== "common" ? `<p class="muted small ed-only">확정하면 이 내용이 회차로 남고, 받은 길드마다 길드장부에 분배가 생겨요.</p>` : ""}
       </div>
       ${d ? missingCard(d.missing || [], d.members || [], draft) : ""}
-      ${fold("dv-uset", "⚙️ 연합장부 설정 (수입 항목 · 연합 길드 · 연합 보스 · 주간 순번 · 길드장부)", `
+      ${fold("dv-uset", "⚙️ 연합장부 설정 (수입 항목 · 연합 길드 · 연합 점수 항목 · 주간 순번 · 길드장부)", `
         <h3>연합 수입 항목 <span class="muted small">(끄면 기록은 남고 분배 합계에서 빠짐)</span></h3>
         <div>${cur.kinds.map((k, i) => `<div class="row"><input class="dk-name" data-i="${i}" value="${esc(k.name)}" maxlength="20" style="width:9em">
             <label class="chk"><input type="checkbox" class="dk-on" data-i="${i}" ${k.on ? "checked" : ""}> 연합장부에 넣기</label>
@@ -398,7 +398,7 @@
           <button id="dk-add">+ 항목</button></div>
         <h3>연합 길드 구성 <span class="muted small">(안 고르면 서버의 모든 길드)</span></h3>
         <div class="members">${grps.map((g) => `<label class="chk"><input type="checkbox" class="dg-union" value="${esc(g)}" ${cur.union_grps.includes(g) ? "checked" : ""}> ${esc(g)}</label>`).join("")}</div>
-        <h3>연합 보스 <span class="muted small">(연합 출석으로 세는 보스 — 순번 말고 다른 방식은 이 보스 출석만 셈)</span></h3>
+        <h3>연합 점수 항목 <span class="muted small">(연합 출석으로 세는 보스 · 전투 — 순번 말고 다른 방식은 체크한 항목 출석만 셈, 점수 값은 ⭐ 평점 설정 그대로)</span></h3>
         <div class="members">${u.bosses.map((b) => `<label class="chk"><input type="checkbox" class="du-boss" value="${esc(b.name)}" ${cur.union_bosses.includes(b.name) ? "checked" : ""}> ${esc(b.label)}</label>`).join("")}</div>
         <h3>주간 순번</h3>
         <div>${cur.rotation.map((g, i) => `<div class="row"><b>${i + 1}.</b> ${esc(g)}
@@ -484,7 +484,7 @@
   }
 
   // ---------- 길드장부 ----------
-  // 맨 위 = 지금 분배: [기간 · 출석 셀 보스] [연합에서 받은 몫 · 길드 자체 수입] [가중치 규칙] → 바로 아래 계산 결과.
+  // 맨 위 = 지금 분배: [기간 · 점수 항목] [연합에서 받은 몫 · 길드 자체 수입] [가중치 규칙] → 바로 아래 계산 결과.
   // 연합 확정으로 생긴 초안이 있으면 그것, 없으면 금액을 넣을 때 초안이 저절로 생김. 설정 · 골든멤버 · 운영비 · 지난 회차는 접어 둠.
   async function guildView(box, rpc, again, grp) {
     const W = window.BELLA_WEB;
@@ -501,7 +501,7 @@
           <span class="muted small">(베타${ed ? "" : " · 보기만"})</span></h2>
         ${ui.rid ? `<p><button id="dv-back">← 이번 분배로</button></p>` : ""}
         <div class="row">${periodInputs(f, draft)}</div>
-        <h3>출석 셀 보스 <span class="muted small">(아무것도 안 고르면 기간 안 출석 전부)</span></h3>
+        <h3>점수 항목 <span class="muted small">(보스 · 전투 — 아무것도 안 고르면 기간 안 출석 전부)</span></h3>
         <div class="members">${bosses.map((b) => `<label class="chk"><input type="checkbox" class="gb" value="${esc(b.name)}" ${sel.includes(b.name) ? "checked" : ""} ${draft ? "" : "disabled"}> ${esc(b.label)}</label>`).join("")}</div>
         <h3>항목 · 금액</h3>
         <div class="row"><b>연합에서 받은 몫</b> ${won(r ? r.received : 0)} <span class="muted small">(연합장부 확정에서 정해짐)</span></div>
