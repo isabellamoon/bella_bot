@@ -332,6 +332,18 @@
     return L.map((g) => (ui.gdays.by && g.grp ? `${g.grp}: ` : "") + day1(g, pw)).join(" / ");
   };
   // 규칙 칸: el 안에서만 다시 그림. save(rule) = 저장 함수
+  // 점수 항목 칸의 오른쪽 점수 (12/10 사용자: 이름 왼쪽 · 점수 오른쪽). ⭐ 평점 규칙: 비운 칸 = 1점, 분류별이면 보스 · 전투 칸 점수
+  function itemScore(sc, name) {
+    sc = sc || {};
+    const battle = name.startsWith("전투:"), key = battle ? name.slice(3) : name;
+    const pt = (part, k) => { const v = sc[part] && sc[part][k]; return typeof v === "number" ? v : 1; };
+    return sc.mode === "item" ? pt(battle ? "battle" : "boss", key) : pt("cat", battle ? "전투" : "보스");
+  }
+  function scoreCell(b, sc, cls, checked, disabled) {
+    const n = itemScore(sc, b.name);
+    return `<label class="${n > 0 ? "" : "dv-zero"}" title="⭐ 평점 ${n}점"><input type="checkbox" class="${cls}" value="${esc(b.name)}" ${checked ? "checked" : ""} ${disabled ? "disabled" : ""}>`
+      + `<span class="dv-nm">${esc(b.label)}</span><span class="dv-pt">${n}</span></label>`;
+  }
   // 지금 평점 미리보기 (읽기만): 웹 ⭐ 평점(att_score)의 보스 · 전투별 점수
   function showScore() {
     const sc = ui.attScore || {};
@@ -542,7 +554,11 @@
       + ".dv-sum{font-weight:700}"
       // 길드장부 · 권한 · 가중치 규칙도 같은 규칙 (12/10 사용자): 라벨 열 너비 하나(.dv-r · .dv-s 첫 열 6em), 체크박스는 같은 너비 칸 격자(.dv-cb)
       + ".dv-cb{display:grid;grid-template-columns:repeat(auto-fill,minmax(11em,1fr));gap:6px 12px;max-width:980px}"
-      + ".dv-cb>label{display:flex;gap:6px;align-items:center;min-width:0}"
+      + ".dv-cb>label{display:flex;gap:6px;align-items:center;min-width:0;padding:3px 6px;border-radius:6px}"
+      + ".dv-cb>label:hover{background:rgba(255,255,255,.04)}"
+      + ".dv-cb>label>.dv-nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
+      + ".dv-cb>label>.dv-pt{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--muted);min-width:2em;text-align:right}"
+      + ".dv-cb>label.dv-zero{opacity:.45}"
       + ".dv-r{display:grid;grid-template-columns:6em minmax(0,1fr);gap:6px 10px;align-items:center;margin:6px 0}"
       + ".dv-r>.dv-l{font-size:12px;color:var(--muted)}.dv-r>.dv-c{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;min-width:0}"
       + ".dv-r>.dv-c>label{display:inline-flex;gap:6px;align-items:center}"
@@ -640,7 +656,7 @@
         <h3>연합 길드 구성 <span class="muted small">(안 고르면 서버의 모든 길드)</span></h3>
         <div class="members">${[...grps, ...cur.union_grps.filter(gone)].map((g) => `<label class="chk"><input type="checkbox" class="dg-union" value="${esc(g)}" ${cur.union_grps.includes(g) ? "checked" : ""}> ${gname(g)}</label>`).join("")}</div>
         ${useBosses ? `<h3>연합 점수 항목 <span class="muted small">(연합 출석으로 세는 보스 · 전투 — 체크한 항목 출석만 셈, 점수 값은 ⭐ 평점 설정 그대로)</span></h3>
-        <div class="members">${u.bosses.map((b) => `<label class="chk"><input type="checkbox" class="du-boss" value="${esc(b.name)}" ${cur.union_bosses.includes(b.name) ? "checked" : ""}> ${esc(b.label)}</label>`).join("")}</div>` : ""}
+        <div class="dv-cb">${u.bosses.map((b) => scoreCell(b, u.att_score, "du-boss", cur.union_bosses.includes(b.name), false)).join("")}</div>` : ""}
         ${f.method === "rotation" ? `<h3>주간 순번</h3>
         <div>${cur.rotation.map((g, i) => `<div class="row"><b>${i + 1}.</b> ${gname(g)}
             <button class="dr-up" data-i="${i}" ${i ? "" : "disabled"}>↑</button><button class="dr-down" data-i="${i}" ${i < cur.rotation.length - 1 ? "" : "disabled"}>↓</button>
@@ -751,7 +767,7 @@
         </div>
         <hr class="dv-hr">
         <h3>점수 항목 <span class="muted small">(보스 · 전투 — 아무것도 안 고르면 기간 안 출석 전부)</span>${draft ? ` <button id="gb-pull" class="small ed-only" title="웹 ⭐ 평점에서 점수가 0이 아닌 보스 · 전투를 체크해요. 받아온 뒤에도 손으로 고칠 수 있어요">⭐ 평점에서 받아오기</button>` : ""}</h3>
-        <div class="dv-cb">${bosses.map((b) => `<label><input type="checkbox" class="gb" value="${esc(b.name)}" ${sel.includes(b.name) ? "checked" : ""} ${draft ? "" : "disabled"}> ${esc(b.label)}</label>`).join("")}</div>
+        <div class="dv-cb">${bosses.map((b) => scoreCell(b, d.att_score, "gb", sel.includes(b.name), !draft)).join("")}</div>
         <hr class="dv-hr">
         <h3>항목 · 금액</h3>
         <div class="dv-g">
@@ -834,13 +850,7 @@
         all(".gb").forEach((x) => (x.onchange = keep));
         // ⭐ 평점에서 받아오기 (사용자 12/10): 평점이 0보다 큰 항목만 체크. 비운 칸 = 1점(평점 규칙)이라 체크됨
         if ($("#gb-pull")) $("#gb-pull").onclick = () => {
-          const sc = ui.attScore || {}, item = sc.mode === "item";
-          const pt = (part, key) => { const v = sc[part] && sc[part][key]; return typeof v === "number" ? v : 1; };
-          const on = (name) => {
-            const battle = name.startsWith("전투:"), key = battle ? name.slice(3) : name;
-            if (item) return pt(battle ? "battle" : "boss", key) > 0;
-            return pt("cat", battle ? "전투" : "보스") > 0;      // 분류별: 보스 · 전투 칸 점수
-          };
+          const on = (name) => itemScore(ui.attScore, name) > 0;
           const xs = all(".gb");
           xs.forEach((x) => { x.checked = on(x.value); });
           toast(`평점에서 받아왔어요: ${xs.filter((x) => x.checked).length}개 체크 (0점 ${xs.filter((x) => !x.checked).length}개 뺌)`);
