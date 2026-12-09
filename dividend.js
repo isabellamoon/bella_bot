@@ -29,7 +29,7 @@
   });
   const METHOD = { rotation: "주간 순번", rate: "연합 출석률", boss: "보스별", common: "연합 공동분배" };
   const METHOD_HELP = {
-    rotation: "이 회차 수입 전부 → 차례인 길드 (출석 0이어도 받음)",
+    rotation: "이 차수 수입 전부 → 차례인 길드 (출석 0이어도 받음)",
     rate: "연합 점수 항목(보스 · 전투) 점수 합 비율로 길드에",
     boss: "보스가 붙은 수입마다 그 보스 점수 비율로 길드에",
     common: "길드를 거치지 않고 연합 전체 길드원에게 각자 점수 비율로",
@@ -37,19 +37,19 @@
   const APPROVE = { leader: "운영진 한 명이 확정", majority: "운영진 과반", unanimous: "운영진 만장일치" };
   const ROLE = { supervisor: "수퍼바이저", manager: "매니저", officer: "운영진" };
   const STATUS = { draft: "초안", voting: "투표 중", confirmed: "확정", canceled: "취소" };
-  // 연습모드: 연습 회차는 운영비 · 주간 순번 · 내 몫에 안 들어감
+  // 연습모드: 연습 차수는 운영비 · 주간 순번 · 내 몫에 안 들어감
   const PR = (x) => x ? ` <span class="chip" style="background:#fde68a;color:#78350f;padding:0 6px;border-radius:8px;font-size:12px">연습</span>` : "";
   const STEPS = [
     ["역할 정하기", "🔑 권한 탭에서 수퍼바이저 → 길드 매니저 → 운영진 순서로 사람을 정해요."],
-    ["회차 만들기", "🤝 연합장부 아래 「📜 지난 회차 · 연습」을 펼쳐 「+ 연습 회차」를 눌러요."],
+    ["차수 만들기", "🤝 연합장부 아래 「📜 지난 차수 · 연습」을 펼쳐 「+ 연습 차수」를 눌러요."],
     ["수입 넣기", "맨 위 항목 · 금액 칸에 금액을 넣고 「+」를 눌러요. 바로 아래 계산 결과가 나와요."],
-    ["확정", "계산 결과를 보고 「확정」을 눌러요. 받은 길드마다 연습 길드 회차가 생겨요."],
-    ["길드장부", "🏰 길드장부 탭 「📜 지난 회차 · 연습」에서 연습 회차를 열고 「올리기」를 눌러요."],
+    ["확정", "계산 결과를 보고 「확정」을 눌러요. 받은 길드마다 연습 길드 차수가 생겨요."],
+    ["길드장부", "🏰 길드장부 탭 「📜 지난 차수 · 연습」에서 연습 차수를 열고 「올리기」를 눌러요."],
     ["투표", "결정 방식이 과반 · 만장일치면 운영진이 「찬성」 · 「반대」를 눌러요."],
   ];
   const guide = (now) => `<div class="card" style="border-left:4px solid #f59e0b"><h2>연습 따라 하기 <span class="muted small">(진짜 장부 · 운영비 · 내 몫에는 안 들어가요)</span></h2>
     <ol style="margin:4px 0 4px 18px;padding:0">${STEPS.map(([t, d], i) => `<li style="${i + 1 === now ? "font-weight:bold" : "opacity:.75"}">${i + 1 === now ? "👉 " : ""}${t} — ${d}</li>`).join("")}</ol>
-    <p class="muted small">다 해 봤으면 「회차 취소」로 언제든 지워도 돼요. 한 일은 로그노트에 「연습」 꼬리표로 남아요.</p></div>`;
+    <p class="muted small">다 해 봤으면 「차수 취소」로 언제든 지워도 돼요. 한 일은 로그노트에 「연습」 꼬리표로 남아요.</p></div>`;
   // 날짜 (KST): 화면은 시작일 ~ 끝일(포함), 저장은 [시작 0시, 끝 다음날 0시)
   const dayIso = (d) => `${d}T00:00:00+09:00`;
   const addDay = (d, n) => { const t = new Date(`${d}T00:00:00Z`); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
@@ -148,16 +148,16 @@
       return;
     }
     box.innerHTML = `<div class="card"><h2>🙋 내 몫</h2>
-      ${d.mine.length ? `<table><tr><th>기간</th><th>길드</th><th>내 점수</th><th>내 몫</th></tr>
-        ${d.mine.map((r) => `<tr><td>${esc(span(r.from_at, r.to_at))}</td><td>${esc(r.grp)}</td><td>${num(r.score)}</td><td><b>${won(r.amount)}</b></td></tr>`).join("")}</table>`
+      ${d.mine.length ? `<table><tr><th>차수 · 기간</th><th>길드</th><th>내 점수</th><th>내 몫</th></tr>
+        ${d.mine.map((r) => `<tr><td>${r.no ? `${esc(r.no)} · ` : ""}${esc(span(r.from_at, r.to_at))}</td><td>${esc(r.grp)}</td><td>${num(r.score)}</td><td><b>${won(r.amount)}</b></td></tr>`).join("")}</table>`
         : `<p class="muted small">아직 확정된 분배가 없어요.</p>`}
-      ${d.common.length ? `<h3>연합장부 (공동분배 · 세비)</h3><table><tr><th>기간</th><th>내 점수</th><th>내 몫</th></tr>
-        ${d.common.map((r) => `<tr><td>${esc(span(r.from_at, r.to_at))}</td><td>${num(r.score)}</td><td><b>${won(r.amount)}</b></td></tr>`).join("")}</table>` : ""}
+      ${d.common.length ? `<h3>연합장부 (공동분배 · 세비)</h3><table><tr><th>차수 · 기간</th><th>내 점수</th><th>내 몫</th></tr>
+        ${d.common.map((r) => `<tr><td>${r.no ? `${esc(r.no)} · ` : ""}${esc(span(r.from_at, r.to_at))}</td><td>${num(r.score)}</td><td><b>${won(r.amount)}</b></td></tr>`).join("")}</table>` : ""}
     </div>
     ${d.grp && d.open ? `<div class="card"><h2>${esc(d.grp)} 길드 분배 기록</h2>
-      ${d.guild.length ? `<table><tr><th>기간</th><th>연합에서 받은 몫</th><th>길드 수입</th><th>공제</th><th>분배액</th><th>받은 사람</th></tr>
-        ${d.guild.map((r) => `<tr><td>${esc(span(r.from_at, r.to_at))}</td><td>${won(r.received)}</td><td>${won(r.extra)}</td><td>${won(r.deduct_total)}</td>
-          <td><b>${won(r.distributable)}</b></td><td>${r.people}명</td></tr>`).join("")}</table>` : `<p class="muted small">아직 확정된 회차가 없어요.</p>`}
+      ${d.guild.length ? `<table><tr><th>차수 · 기간</th><th>연합에서 받은 몫</th><th>길드 수입</th><th>공제</th><th>분배액</th><th>받은 사람</th></tr>
+        ${d.guild.map((r) => `<tr><td>${r.no ? `${esc(r.no)} · ` : ""}${esc(span(r.from_at, r.to_at))}</td><td>${won(r.received)}</td><td>${won(r.extra)}</td><td>${won(r.deduct_total)}</td>
+          <td><b>${won(r.distributable)}</b></td><td>${r.people}명</td></tr>`).join("")}</table>` : `<p class="muted small">아직 확정된 차수가 없어요.</p>`}
     </div>` : ""}`;
   }
 
@@ -194,7 +194,7 @@
     }));
   }
 
-  // ---------- 골든멤버 (점수 × 가중치) · 기타누락자 (그 회차 분배에서 빠짐) — 연합장부 · 길드장부 같이 씀 ----------
+  // ---------- 골든멤버 (점수 × 가중치) · 기타누락자 (그 차수 분배에서 빠짐) — 연합장부 · 길드장부 같이 씀 ----------
   // 골든멤버 = 이름 · 가중치 · 세비 (사용자 결정 12/09). 가중치 빈칸 = 규칙(없으면 1), 0 = 몫 없이 세비만. 세비 = 정액(빈칸 0)
   function goldenCard(list, members, scope) {
     return `<div class="card"><h2>⭐ 골든멤버 <span class="muted small">(이름 · 가중치 · 세비 — 가중치는 점수에 곱하는 %, 100% = 보통 · 빈칸 = 규칙 · 0% = 몫 없이 세비만 · 세비 = 운영진 비용 · 수고비 같은 정액, 공제 다음 몫보다 먼저 줌)</span></h2>
@@ -231,7 +231,7 @@
     };
   }
   function missingCard(list, members, draft) {
-    return `<div class="card"><h2>기타누락자 <span class="muted small">(이 회차 분배에서 빠지는 사람 — 세비도 없음)</span></h2>
+    return `<div class="card"><h2>기타누락자 <span class="muted small">(이 차수 분배에서 빠지는 사람 — 세비도 없음)</span></h2>
       ${list.map((x) => `<div class="row">${esc(x.name)} <span class="muted small">— 세비 없음</span>${x.memo ? ` <span class="muted small">— ${esc(x.memo)}</span>` : ""}
           ${draft ? `<button class="ms-del" data-uid="${esc(x.user_id)}">−</button>` : ""}</div>`).join("") || `<p class="muted small">없음</p>`}
       ${draft ? `<div class="row ed-only"><select id="ms-user">${members.filter((m) => !list.some((x) => x.user_id === m.user_id))
@@ -277,7 +277,7 @@
       ${opts.length > 1 ? `<div class="row">${opts.map(([k, t]) => `<button data-lg="${esc(k)}" class="${ui.logGrp === k ? "primary" : ""}">${esc(t)}</button>`).join("")}</div>` : ""}
       ${rows.length ? `<table><tr><th>시각</th><th>누가</th><th>길드</th><th>무엇</th><th>대상</th><th>내용</th></tr>
         ${rows.map((l) => `<tr><td>${esc((l.at || "").slice(0, 16).replace("T", " "))}</td><td>${esc(l.who || "")}</td><td>${esc(l.grp || "연합")}</td>
-          <td>${esc(l.action)}${PR(l.practice)}</td><td>${esc(l.target || "")}</td><td style="font-size:12px;word-break:break-all">${diff(l.before, l.after)}</td></tr>`).join("")}</table>`
+          <td>${esc(l.action)}${PR(l.practice)}</td><td>${esc(l.tlabel || l.target || "")}</td><td style="font-size:12px;word-break:break-all">${diff(l.before, l.after)}</td></tr>`).join("")}</table>`
         : `<p class="muted small">기록 없음</p>`}</div>`;
     box.querySelectorAll("[data-lg]").forEach((b) => (b.onclick = () => { ui.logGrp = b.dataset.lg; again(); }));
   }
@@ -300,14 +300,23 @@
     return `${pw ? "전투력" : "성장률"} · ${g.mode === "pct" ? "구간" : "등수"} — ` + st.map((s, i) => (i === st.length - 1 ? `나머지 ${wpct(s.w)}`
       : g.mode === "pct" ? (pw ? `전투력 ${won(s.lt)} 미만 ${wpct(s.w)}` : `성장률 ${num(s.lt)}% 미만 ${wpct(s.w)}`) : `${s.to}등까지 ${wpct(s.w)}`)).join(" · ");
   }
-  // 성장률 비교 날 (사용자 결정 12/09): 회차 끝 전 기록이 있는 마지막 두 화요일 (화요일 + 다음날 06시 전 = 그 화요일 묶음)
-  const tue = (d) => (d ? `${d.slice(5, 7)}/${d.slice(8, 10)}(화)` : "");
+  // 성장률 비교 = 기록 묶음 두 개 (사용자 결정 12/09): 한 번에 올린 기록 덩어리(앞 기록과 6시간 넘게 떨어지면 새 묶음).
+  // 자동 = 이전: 차수 시작 전 마지막 묶음 · 현재: 차수 끝 전 마지막 묶음. 요일 · 주기 규칙 없음
+  const kst = (iso) => new Date(Date.parse(iso) + 9 * 3600e3);
+  const bat = (iso, n) => {   // 12/02(수) 00:30 · 109건
+    if (!iso) return "";
+    const t = kst(iso), p2 = (x) => String(x).padStart(2, "0");
+    return `${p2(t.getUTCMonth() + 1)}/${p2(t.getUTCDate())}(${"일월화수목금토"[t.getUTCDay()]}) ${p2(t.getUTCHours())}:${p2(t.getUTCMinutes())}${n != null ? ` · ${num(n)}건` : ""}`;
+  };
+  const same = (a, b) => !!a && !!b && Date.parse(a) === Date.parse(b);
   const daysText = (pw) => {
     const g = ui.gdays;
-    if (!g) return pw ? "현재 = 회차 끝 전 마지막 화요일 기록" : "이전 · 현재 = 회차 끝 전 마지막 두 화요일 기록 (회차 기간과 따로)";
-    if (!g.cur) return "화요일 기록이 아직 없어요 — 모두 비교 불가 (100%)";
-    if (pw) return `현재 = ${tue(g.cur)} 기록`;
-    return g.prev ? `이전 = ${tue(g.prev)} · 현재 = ${tue(g.cur)}` : `현재 = ${tue(g.cur)} · 이전 화요일 기록 없음 — 모두 비교 불가 (100%)`;
+    if (!g) return pw ? "현재 = 차수 끝 전 마지막 기록 묶음" : "이전 = 차수 시작 전 마지막 기록 묶음 · 현재 = 차수 끝 전 마지막 기록 묶음";
+    if (!g.cur) return "기록 묶음이 아직 없어요 — 모두 비교 불가 (100%)";
+    const how = (k) => (g["pick_" + k] ? "고름" : "자동");
+    if (pw) return `현재 = ${bat(g.cur, g.cur_n)} (${how("cur")})`;
+    return g.prev ? `이전 = ${bat(g.prev, g.prev_n)} (${how("prev")}) · 현재 = ${bat(g.cur, g.cur_n)} (${how("cur")})`
+      : `현재 = ${bat(g.cur, g.cur_n)} · 이전 묶음 없음 — 모두 비교 불가 (100%)`;
   };
   // 규칙 칸: el 안에서만 다시 그림. save(rule) = 저장 함수
   // 지금 평점 미리보기 (읽기만): 웹 ⭐ 평점(att_score)의 보스 · 전투별 점수
@@ -326,13 +335,34 @@
     o.querySelector("[data-x]").onclick = () => o.remove();
     document.body.appendChild(o);
   }
+  // 비교 묶음 고르기: 차수마다. 빈칸 = 자동. 고르면 바로 그 차수에 저장, 확정하면 고정
+  function dayPicker(editable) {
+    const g = ui.gdays;
+    if (!g) return `<p class="muted small">비교 묶음: 자동 (차수 시작 전 · 끝 전 마지막 기록 묶음) — 차수(초안)가 생기면 묶음을 고를 수 있어요</p>`;
+    if (!editable || !ui.gdaysSave) return `<p class="muted small">비교 묶음: ${esc(daysText(false))}</p>`;
+    const opt = (k) => `<option value="">자동${!g["pick_" + k] && g[k] ? ` (${esc(bat(g[k]))})` : ""}</option>`
+      + (g.list || []).map((x) => `<option value="${esc(x.start)}" ${same(g["pick_" + k], x.start) ? "selected" : ""}>${esc(bat(x.start, x.n))}</option>`).join("");
+    return `<div class="row"><b>비교 묶음</b> 이전 <select id="gd-prev">${opt("prev")}</select> 현재 <select id="gd-cur">${opt("cur")}</select></div>
+      <p class="muted small">묶음 = 한 번에 올린 성장도 기록 (앞 기록과 6시간 넘게 떨어지면 새 묶음) · 사람마다 그 묶음 안의 마지막 값 · 건수 = 서버 전체 기록 수 · 이 차수에만 저장 · 확정하면 고정</p>`;
+  }
+  function bindDays(el) {
+    const a = el.querySelector("#gd-prev"), b = el.querySelector("#gd-cur");
+    if (!a || !b) return;
+    a.onchange = b.onchange = async () => {
+      if (a.value && b.value && Date.parse(a.value) >= Date.parse(b.value)) {
+        a.value = ""; b.value = "";
+        return window.BELLA_WEB.toast("이전 묶음이 현재 묶음보다 앞이어야 해요", true);
+      }
+      await ui.gdaysSave(a.value || null, b.value || null);
+    };
+  }
   // 규칙 칸 = 투력 가중치(왼쪽) + 출석 가중치(오른쪽). el 안에서만 다시 그림. save(rule) = 저장 함수
   function mountGrowth(el, rule, editable, save, note) {
-    const tail = `최종 가중치 = 투력 헤더 × 투력 상세 + 출석 헤더 × 출석 상세 (예: 50% × 100% + 50% × 40% = 70%) · 가중치 = 점수에 곱하는 % (100% = 보통, 헤더 · 구간 합이 100%일 필요 없음) · 성장률 비교: ${daysText(false)} (화요일 + 다음날 06시 전 올린 것까지 그 화요일 기록, 다른 날 기록은 안 씀) · 성장률: 두 화요일 중 한쪽 기록이 없으면 투력 상세 100% (비교 불가) · 전투력: 뒤 화요일 기록이 없으면 100% (기록 없음) · 출석률 = 이 회차 점수 항목 출석 점수의 순위 백분위 (1등 쪽이 상위) · 골든멤버 가중치를 넣은 사람은 그 값이 최종${note ? ` · ${note}` : ""}`;
+    const tail = `최종 가중치 = 투력 헤더 × 투력 상세 + 출석 헤더 × 출석 상세 (예: 50% × 100% + 50% × 40% = 70%) · 가중치 = 점수에 곱하는 % (100% = 보통, 헤더 · 구간 합이 100%일 필요 없음) · 성장률 비교: ${daysText(false)} (자동 = 차수 시작 전 · 끝 전 마지막 기록 묶음 · 묶음을 고르면 그 묶음) · 성장률: 두 묶음 중 한쪽 기록이 없으면 투력 상세 100% (비교 불가) · 전투력: 현재 묶음 기록이 없으면 100% (기록 없음) · 출석률 = 이 차수 점수 항목 출석 점수의 순위 백분위 (1등 쪽이 상위) · 골든멤버 가중치를 넣은 사람은 그 값이 최종${note ? ` · ${note}` : ""}`;
     const pv = `<button class="gw-pv" type="button">미리보기</button>`;
     if (!editable) {
       el.innerHTML = `<div class="card"><h2>📈 가중치 규칙</h2><div class="row" style="align-items:flex-start">
-        <div style="flex:1 1 48%;min-width:220px"><h3>투력 가중치 ${esc(wpct(head(rule, "pw")))}</h3><p>${esc(powerText(rule))}</p></div>
+        <div style="flex:1 1 48%;min-width:220px"><h3>투력 가중치 ${esc(wpct(head(rule, "pw")))}</h3><p>${esc(powerText(rule))}</p>${dayPicker(false)}</div>
         <div style="flex:1 1 48%;min-width:220px"><h3>출석 가중치 ${esc(wpct(head(rule, "aw")))} ${pv}</h3><p>${esc(attText(rule && rule.att))}</p></div></div>
         <p class="muted small">${esc(tail)}</p></div>`;
       el.querySelectorAll(".gw-pv").forEach((b) => (b.onclick = showScore));
@@ -355,6 +385,7 @@
           <div class="row"><b>기준</b> ${[["growth", "성장률"], ["power", "전투력"]].map(([m, t]) =>
             `<label class="chk"><input type="radio" name="gw-basis" value="${m}" ${st.basis === m ? "checked" : ""} ${st.mode === "none" ? "disabled" : ""}> ${t}</label>`).join("")}</div>
           <p class="muted small">${esc(pw ? `현재 전투력 (${daysText(true)})` : `(현재 전투력 − 이전 전투력) ÷ 이전 전투력 (${daysText(false)})`)}</p>
+          ${dayPicker(true)}
           <div class="row"><b>방식</b> ${[["none", "없음"], ["pct", "구간"], ["rank", "등수"]].map(([m, t]) =>
             `<label class="chk"><input type="radio" name="gw-mode" value="${m}" ${st.mode === m ? "checked" : ""}> ${t}</label>`).join("")}</div>
           ${st.mode === "none" ? `<p class="muted small">투력 상세 = 모두 100%</p>` : st.rows.map((r, i) => `<div class="row">${i === last
@@ -369,7 +400,7 @@
         </div>
         <div style="flex:1 1 48%;min-width:260px;border:1px solid rgba(127,127,127,.3);border-radius:8px;padding:8px">
           <h3>출석 가중치 <input id="gw-aw" class="wpi" data-blank="" type="number" min="0" max="10000" step="1" value="${esc(st.aw)}" style="width:5em">% ${WP(st.aw, "")} ${pv}</h3>
-          <p class="muted small">출석률 = 이 회차 점수 항목 출석 점수의 순위 백분위</p>
+          <p class="muted small">출석률 = 이 차수 점수 항목 출석 점수의 순위 백분위</p>
           ${!st.att.length ? `<p class="muted small">출석 상세 = 모두 100%</p>` : st.att.map((r, i) => {
               if (i !== alast) cum += Number(r.top) || 0;
               return `<div class="row">${i === alast ? `<span>나머지</span>`
@@ -382,6 +413,7 @@
         <p class="muted small">${esc(tail)}</p></div>`;
       const all = (s) => [...el.querySelectorAll(s)];
       livePct(el);
+      bindDays(el);
       all(".gw-pv").forEach((b) => (b.onclick = showScore));
       const sync = () => {
         all(".gw-lim").forEach((x) => (st.rows[x.dataset.i].lim = x.value));
@@ -458,8 +490,8 @@
   const bindFold = (box) => box.querySelectorAll("details[id]").forEach((x) => (x.ontoggle = () => { (ui.open ||= {})[x.id] = x.open; }));
 
   // ---------- 연합장부 ----------
-  // 맨 위 = 지금 분배: [기간] [항목 · 금액] [가중치 규칙] → 바로 아래 계산 결과. 회차를 따로 만들 필요 없음
-  // (처음 금액을 넣을 때 초안이 저절로 생기고, 확정하면 그 내용이 회차로 남음). 설정 · 골든멤버 · 지난 회차는 아래로 접어 둠.
+  // 맨 위 = 지금 분배: [기간] [항목 · 금액] [가중치 규칙] → 바로 아래 계산 결과. 차수를 따로 만들 필요 없음
+  // (처음 금액을 넣을 때 초안이 저절로 생기고, 확정하면 그 내용이 차수로 남음). 설정 · 골든멤버 · 지난 차수는 아래로 접어 둠.
   async function unionView(box, rpc, again) {
     const [u, rounds] = await Promise.all([rpc("div_union_get"), rpc("div_round_list")]);
     const rid = ui.rid || (rounds.find((x) => x.status === "draft" && !x.practice) || {}).id || null;
@@ -473,7 +505,7 @@
     const draw = (msg) => {
       const shares = d ? d.shares : [];
       box.innerHTML = `${r && r.practice && ed ? guide(draft ? (d.income.length ? 4 : 3) : 5) : ""}
-      <div class="card"><h2>🤝 연합장부 · ${r ? `${r.practice ? "연습 회차" : draft ? "이번 분배" : "지난 회차"} · ${STATUS[r.status]}` : "이번 분배"}${PR(r && r.practice)}${ed ? "" : ` <span class="muted small">(보기만 — 고치는 건 수퍼바이저)</span>`}</h2>
+      <div class="card"><h2>🤝 연합장부 · ${r ? `${r.practice ? "연습 차수" : `${esc(r.no || "")} · ${draft ? "이번 분배" : "지난 차수"}`} · ${STATUS[r.status]}` : "이번 분배"}${PR(r && r.practice)}${ed ? "" : ` <span class="muted small">(보기만 — 고치는 건 수퍼바이저)</span>`}</h2>
         ${ui.rid ? `<p><button id="dv-back">← 이번 분배로</button></p>` : ""}
         <div class="row">${periodInputs(f, draft)}</div>
         <div class="row"><b>분배 방식</b> <select id="dp-method" ${draft ? "" : "disabled"}>${Object.entries(METHOD).map(([k, t]) => `<option value="${k}" ${f.method === k ? "selected" : ""}>${t}</option>`).join("")}</select>
@@ -501,8 +533,8 @@
           : `<p class="muted small">${f.method === "rotation" ? "받는 길드를 고르세요" : "연합 점수 항목 출석 점수가 없거나 연합 점수 항목을 아직 안 골랐어요 (설정에서 체크)"}</p>`}
         ${d && f.method !== "rotation" ? `<h3>사람마다 <span class="muted small">(연합 점수 항목 점수)</span></h3>${peopleTable(d.people, { grp: true, amount: f.method === "common", fee: true, rule: d.growth })}` : ""}
         ${d && r.status === "confirmed" ? `<p class="muted small">버리고 남은 양: ${won(r.remainder)}</p>` : ""}
-        ${d ? `<p class="row">${draft ? `<button id="dp-confirm" class="primary">확정</button>` : ""}${r.status !== "canceled" ? `<button id="dp-cancel">회차 취소</button>` : ""}</p>` : ""}
-        ${d && draft && f.method !== "common" ? `<p class="muted small ed-only">확정하면 이 내용이 회차로 남고, 받은 길드마다 길드장부에 분배가 생겨요.</p>` : ""}
+        ${d ? `<p class="row">${draft ? `<button id="dp-confirm" class="primary">확정</button>` : ""}${r.status !== "canceled" ? `<button id="dp-cancel">차수 취소</button>` : ""}</p>` : ""}
+        ${d && draft && f.method !== "common" ? `<p class="muted small ed-only">확정하면 이 내용이 차수로 남고, 받은 길드마다 길드장부에 분배가 생겨요.</p>` : ""}
       </div>
       ${d ? missingCard(d.missing || [], d.members || [], draft) : ""}
       ${fold("dv-uset", "⚙️ 연합장부 설정 (수입 항목 · 연합 길드 · 연합 점수 항목 · 주간 순번 · 길드장부)", `
@@ -524,17 +556,19 @@
         <div class="members">${grps.map((g) => `<label class="chk"><input type="checkbox" class="db-grp" value="${esc(g)}" ${cur.beta_grps.includes(g) ? "checked" : ""}> ${esc(g)}</label>`).join("")}</div>
         <p class="row"><button id="du-save" class="primary">설정 저장</button><span class="muted small">${esc(msg || "")}</span></p>`)}
       ${fold("dv-ugold", "⭐ 골든멤버 (연합장부)", goldenCard(u.golden || [], u.members || [], "union"))}
-      ${fold("dv-urounds", `📜 지난 회차 · 연습 (${rounds.length})`, `
-        <p class="ed-only"><button id="dn-prac">+ 연습 회차</button> <span class="muted small">처음이면 연습 회차로 따라 해 보세요 (진짜 장부에는 안 들어가요)</span></p>
+      ${fold("dv-urounds", `📜 지난 차수 · 연습 (${rounds.length})`, `
+        <p class="ed-only"><button id="dn-prac">+ 연습 차수</button> <span class="muted small">처음이면 연습 차수로 따라 해 보세요 (진짜 장부에는 안 들어가요)</span></p>
         ${rounds.length ? `<table><tr><th>기간</th><th>방식</th><th>받는 길드</th><th>수입</th><th>상태</th><th></th></tr>
-          ${rounds.map((x) => `<tr><td>${esc(span(x.from_at, x.to_at))}${PR(x.practice)}</td><td>${METHOD[x.method]}</td><td>${esc(x.target_grp || "")}</td>
+          ${rounds.map((x) => `<tr><td>${x.practice ? "" : `<b>${esc(x.no || "")}</b> · `}${esc(span(x.from_at, x.to_at))}${PR(x.practice)}</td><td>${METHOD[x.method]}</td><td>${esc(x.target_grp || "")}</td>
             <td>${won(x.income)}</td><td>${STATUS[x.status]}</td><td><button data-open="${x.id}">열기</button></td></tr>`).join("")}</table>`
-          : `<p class="muted small">아직 회차가 없어요.</p>`}`)}`;
+          : `<p class="muted small">아직 차수가 없어요.</p>`}`)}`;
       const $ = (s) => box.querySelector(s);
       const all = (sel) => [...box.querySelectorAll(sel)];
       const toast = window.BELLA_WEB.toast;
       bindFold(box);
       ui.gdays = d && d.growth_days; ui.attScore = u.att_score;
+      ui.gdaysSave = r && draft && ed ? async (p, c) => {
+        await rpc("div_round_save", { rid: r.id, cfg: { ...form(), g_prev: p, g_cur: c } }); toast("비교일을 저장했어요"); again(); } : null;
       mountGrowth($("#gw-box"), r && !draft ? d.growth : u.growth, ed && draft,
         async (rule) => { await rpc("div_growth_set", { sc_: "union", rule }); toast("가중치 규칙을 저장했어요"); again(); },
         "주간 순번은 점수를 안 써서 가중치와 관계없어요");
@@ -562,14 +596,14 @@
         if (d) {
           bindMissing(box, rpc, again, "union", r.id);
           $("#dp-confirm").onclick = async () => {
-            if (!confirm("확정하면 이 분배가 회차로 고정돼요 (그 시점 전투력 · 성장률 · 가중치도). 확정할까요?")) return;
+            if (!confirm("확정하면 이 분배가 차수로 고정돼요 (그 시점 전투력 · 성장률 · 가중치도). 확정할까요?")) return;
             await rpc("div_round_save", { rid: r.id, cfg: form() }); await rpc("div_round_confirm", { rid: r.id });
             ui.rid = null; ui.blank = null; toast("확정했어요"); again();
           };
         }
       }
       if ($("#dp-cancel")) $("#dp-cancel").onclick = async () => {
-        if (!confirm("이 연합 회차를 취소할까요? (초안 길드 회차도 같이 취소)")) return;
+        if (!confirm("이 연합 차수를 취소할까요? (초안 길드 차수도 같이 취소)")) return;
         await rpc("div_round_cancel", { rid: r.id }); ui.rid = null; toast("취소했어요"); again();
       };
       // 설정
@@ -601,7 +635,7 @@
 
   // ---------- 길드장부 ----------
   // 맨 위 = 지금 분배: [기간 · 점수 항목] [연합에서 받은 몫 · 길드 자체 수입] [가중치 규칙] → 바로 아래 계산 결과.
-  // 연합 확정으로 생긴 초안이 있으면 그것, 없으면 금액을 넣을 때 초안이 저절로 생김. 설정 · 골든멤버 · 운영비 · 지난 회차는 접어 둠.
+  // 연합 확정으로 생긴 초안이 있으면 그것, 없으면 금액을 넣을 때 초안이 저절로 생김. 설정 · 골든멤버 · 운영비 · 지난 차수는 접어 둠.
   async function guildView(box, rpc, again, grp) {
     const W = window.BELLA_WEB;
     const d = await rpc("div_guild_get", { gp: grp });
@@ -613,7 +647,7 @@
     const st = JSON.parse(JSON.stringify(d.settings));
     const draw = (msg) => {
       box.innerHTML = `${r && r.practice && ed ? guide(r.status === "voting" ? 6 : 5) : ""}
-      <div class="card"><h2>🏰 ${esc(grp)} 길드장부 · ${r ? `${r.practice ? "연습 회차" : draft ? "이번 분배" : "지난 회차"} · ${STATUS[r.status]}${r.status === "voting" ? ` (${APPROVE[r.approve]})` : ""}` : "이번 분배"}${PR(r && r.practice)}
+      <div class="card"><h2>🏰 ${esc(grp)} 길드장부 · ${r ? `${r.practice ? "연습 차수" : `${esc(r.no || "")} · ${draft ? "이번 분배" : "지난 차수"}`} · ${STATUS[r.status]}${r.status === "voting" ? ` (${APPROVE[r.approve]})` : ""}` : "이번 분배"}${PR(r && r.practice)}
           <span class="muted small">(베타${ed ? "" : " · 보기만"})</span></h2>
         ${ui.rid ? `<p><button id="dv-back">← 이번 분배로</button></p>` : ""}
         <div class="row">${periodInputs(f, draft)}</div>
@@ -638,7 +672,7 @@
             <button data-vote="0" class="${gr.votes.my_vote === false ? "primary" : ""}">반대</button></p>` : ""}` : ""}
         <p class="row">${draft ? `<button id="gr-submit" class="primary">올리기</button>` : ""}
           ${r.status === "voting" ? `<button id="gr-back">초안으로 되돌리기</button>` : ""}
-          ${draft || r.status === "voting" || (r.practice && r.status === "confirmed") ? `<button id="gr-cancel">회차 취소</button>` : ""}</p>
+          ${draft || r.status === "voting" || (r.practice && r.status === "confirmed") ? `<button id="gr-cancel">차수 취소</button>` : ""}</p>
         ${draft ? `<p class="muted small ed-only">올리면 몫이 고정돼요 (그 시점 전투력 · 성장률 · 가중치도). 결정 방식이 '운영진 한 명이 확정'이면 바로 확정, 아니면 운영진 투표가 시작돼요.</p>` : ""}`}
       </div>
       ${r ? missingCard(gr.missing || [], gr.members || [], draft) : ""}
@@ -662,16 +696,18 @@
       ${fold("dv-ggold", `⭐ 골든멤버 (${esc(grp)} 길드장부)`, goldenCard(d.golden || [], d.members || [], grp))}
       ${fold("dv-gfund", `💰 운영비 잔고: ${won(d.fund)}`,
         d.fund_log.length ? `<table>${d.fund_log.map((x) => `<tr><td>${esc((x.at || "").slice(0, 10))}</td><td>${esc(x.reason)}</td><td>${won(x.delta)}</td></tr>`).join("")}</table>` : `<p class="muted small">기록 없음</p>`)}
-      ${fold("dv-grounds", `📜 지난 회차 · 연습 (${d.rounds.length})`, `
-        <p class="ed-only"><button id="dg-prac">+ 연습 회차</button> <span class="muted small">연합에서 받은 몫은 연합장부를 확정하면 여기 저절로 생겨요</span></p>
+      ${fold("dv-grounds", `📜 지난 차수 · 연습 (${d.rounds.length})`, `
+        <p class="ed-only"><button id="dg-prac">+ 연습 차수</button> <span class="muted small">연합에서 받은 몫은 연합장부를 확정하면 여기 저절로 생겨요</span></p>
         ${d.rounds.length ? `<table><tr><th>기간</th><th>받은 몫</th><th>길드 수입</th><th>분배액</th><th>상태</th><th></th></tr>
-          ${d.rounds.map((x) => `<tr><td>${esc(span(x.from_at, x.to_at))}${PR(x.practice)}</td><td>${won(x.received)}</td><td>${won(x.extra)}</td><td>${x.distributable == null ? "" : won(x.distributable)}</td>
-            <td>${STATUS[x.status]}</td><td><button data-open="${x.id}">열기</button></td></tr>`).join("")}</table>` : `<p class="muted small">아직 회차가 없어요.</p>`}`)}`;
+          ${d.rounds.map((x) => `<tr><td>${x.practice ? "" : `<b>${esc(x.no || "")}</b> · `}${esc(span(x.from_at, x.to_at))}${PR(x.practice)}</td><td>${won(x.received)}</td><td>${won(x.extra)}</td><td>${x.distributable == null ? "" : won(x.distributable)}</td>
+            <td>${STATUS[x.status]}</td><td><button data-open="${x.id}">열기</button></td></tr>`).join("")}</table>` : `<p class="muted small">아직 차수가 없어요.</p>`}`)}`;
       const $ = (s) => box.querySelector(s);
       const all = (s) => [...box.querySelectorAll(s)];
       const toast = W.toast;
       bindFold(box);
       ui.gdays = gr && gr.growth_days; ui.attScore = d.att_score;
+      ui.gdaysSave = r && draft && ed ? async (p, c) => {
+        await rpc("div_g_save", { gp: grp, xid: r.id, cfg: { ...form(), g_prev: p, g_cur: c } }); toast("비교일을 저장했어요"); again(); } : null;
       mountGrowth($("#gw-box"), r && !draft ? c.growth : d.growth, ed && draft,
         async (rule) => { await rpc("div_growth_set", { sc_: grp, rule }); toast("가중치 규칙을 저장했어요"); again(); });
       if (ui.rid) $("#dv-back").onclick = () => { ui.rid = null; again(); };
@@ -698,7 +734,7 @@
             await rpc("div_g_save", { gp: grp, xid: r.id, cfg: form() });
             const s = await rpc("div_g_submit", { gp: grp, xid: r.id });
             if (s === "confirmed") { ui.rid = null; ui.gblank = null; }
-            else ui.rid = r.id;                                     // 투표 중인 회차는 계속 보이게
+            else ui.rid = r.id;                                     // 투표 중인 차수는 계속 보이게
             toast(s === "confirmed" ? "확정했어요" : "투표를 시작했어요"); again();
           };
         }
@@ -709,7 +745,7 @@
       }));
       if ($("#gr-back")) $("#gr-back").onclick = async () => { await rpc("div_g_cancel", { gp: grp, xid: r.id, back_to_draft: true }); again(); };
       if ($("#gr-cancel")) $("#gr-cancel").onclick = async () => {
-        if (!confirm("이 길드 회차를 취소할까요?")) return;
+        if (!confirm("이 길드 차수를 취소할까요?")) return;
         await rpc("div_g_cancel", { gp: grp, xid: r.id, back_to_draft: false }); ui.rid = null; toast("취소했어요"); again();
       };
       // 설정
