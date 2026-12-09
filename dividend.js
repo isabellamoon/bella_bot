@@ -183,14 +183,14 @@
       h += `<div class="card"><h2>수퍼바이저 <span class="muted small">(연합 길드 구성 · 연합장부 · 매니저 지정)</span></h2>
         <div class="dv-rl">${head("수퍼바이저")}${line("연합", list("supervisor").map(who).join(""), me.top ? pick("rs-user") : "", me.top ? `<button id="rs-add">+ 추가</button>` : "")}</div>
         ${me.top ? "" : `<p class="muted small">수퍼바이저 지정은 봇 주인 · 마스터만</p>`}</div>
-      <div class="card"><h2>길드별 매니저 <span class="muted small">(그 길드 운영진 지정)</span></h2>
+      <div class="card"><h2>길드별 매니저 <span class="muted small">(담당 길드 운영진 지정권 보유자)</span></h2>
         <div class="dv-rl">${head("매니저")}${d.grps.map((g) => line(esc(g), list("manager", g).map(who).join(""), pick(`rm-user-${esc(g)}`, g), `<button data-madd="${esc(g)}">+ 추가</button>`)).join("")}</div></div>`;
     }
     const og = me.sup ? d.grps : mgrOf;
     h += `<div class="card"><h2>길드 운영진 <span class="muted small">(길드장부 쓰기 · 투표, 매니저도 운영진으로 침)</span></h2>
       <div class="dv-rl">${head("운영진")}${og.map((g) => line(esc(g), list("officer", g).map(who).join(""),
         mgrOf.includes(g) ? pick(`ro-user-${esc(g)}`, g) : "", mgrOf.includes(g) ? `<button data-oadd="${esc(g)}">+ 추가</button>` : "")).join("")}</div>
-      ${me.sup && !mgrOf.length ? `<p class="muted small">운영진 지정은 그 길드 매니저만 해요.</p>` : ""}</div>`;
+      ${me.sup && !mgrOf.length ? `<p class="muted small">운영진 지정은 길드 매니저 고유 권한입니다.</p>` : ""}</div>`;
     box.innerHTML = h;
     const set = async (role, gp, uid, on) => {
       if (on && !uid) return window.BELLA_WEB.toast("사람을 골라 주세요", true);
