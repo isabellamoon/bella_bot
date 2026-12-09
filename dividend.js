@@ -714,7 +714,7 @@
           <span class="muted small">(베타${ed ? "" : " · 보기만"})</span></h2>
         ${ui.rid ? `<p><button id="dv-back">← 이번 분배로</button></p>` : ""}
         <div class="row">${periodInputs(f, draft)}</div>
-        <h3>점수 항목 <span class="muted small">(보스 · 전투 — 아무것도 안 고르면 기간 안 출석 전부)</span></h3>
+        <h3>점수 항목 <span class="muted small">(보스 · 전투 — 아무것도 안 고르면 기간 안 출석 전부)</span>${draft ? ` <button id="gb-pull" class="small ed-only" title="웹 ⭐ 평점에서 점수가 0이 아닌 보스 · 전투를 체크해요. 받아온 뒤에도 손으로 고칠 수 있어요">⭐ 평점에서 받아오기</button>` : ""}</h3>
         <div class="members">${bosses.map((b) => `<label class="chk"><input type="checkbox" class="gb" value="${esc(b.name)}" ${sel.includes(b.name) ? "checked" : ""} ${draft ? "" : "disabled"}> ${esc(b.label)}</label>`).join("")}</div>
         <h3>항목 · 금액</h3>
         <div class="row"><b>연합에서 받은 몫</b> ${won(r ? r.received : 0)} <span class="muted small">(연합장부 확정에서 정해짐)</span></div>
@@ -790,6 +790,20 @@
         };
         ["#dp-from", "#dp-to", "#gr-extra", "#gr-note"].forEach((s) => ($(s).onchange = keep));
         all(".gb").forEach((x) => (x.onchange = keep));
+        // ⭐ 평점에서 받아오기 (사용자 12/10): 평점이 0보다 큰 항목만 체크. 비운 칸 = 1점(평점 규칙)이라 체크됨
+        if ($("#gb-pull")) $("#gb-pull").onclick = () => {
+          const sc = ui.attScore || {}, item = sc.mode === "item";
+          const pt = (part, key) => { const v = sc[part] && sc[part][key]; return typeof v === "number" ? v : 1; };
+          const on = (name) => {
+            const battle = name.startsWith("전투:"), key = battle ? name.slice(3) : name;
+            if (item) return pt(battle ? "battle" : "boss", key) > 0;
+            return pt("cat", battle ? "전투" : "보스") > 0;      // 분류별: 보스 · 전투 칸 점수
+          };
+          const xs = all(".gb");
+          xs.forEach((x) => { x.checked = on(x.value); });
+          toast(`평점에서 받아왔어요: ${xs.filter((x) => x.checked).length}개 체크 (0점 ${xs.filter((x) => !x.checked).length}개 뺌)`);
+          keep();
+        };
         if (r) {
           bindMissing(box, rpc, again, "guild", r.id);
           $("#gr-submit").onclick = async () => {
