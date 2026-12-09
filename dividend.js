@@ -346,18 +346,26 @@
   }
   // 지금 평점 미리보기 (읽기만): 웹 ⭐ 평점(att_score)의 보스 · 전투별 점수
   function showScore() {
+    formCss();
     const sc = ui.attScore || {};
-    const tbl = (o) => Object.entries(o || {}).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(typeof v === "object" ? JSON.stringify(v) : v)}</td></tr>`).join("");
-    const parts = Object.entries(sc).filter(([, v]) => v && typeof v === "object");
+    const MODE = { item: "보스 · 전투 종류별", cat: "분류별" };
+    const PART = { boss: "보스", battle: "전투", cat: "분류" };
+    const parts = Object.entries(sc).filter(([, v]) => v && typeof v === "object" && Object.keys(v).length);
     const o = document.createElement("div");
-    o.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:9999";
-    o.innerHTML = `<div class="card" style="max-width:520px;max-height:80vh;overflow:auto;margin:16px"><h2>⭐ 지금 평점 (출석 점수)</h2>
-      ${sc.mode ? `<p class="muted small">방식: ${esc(sc.mode)}</p>` : ""}
-      ${parts.length ? parts.map(([k, v]) => `<h3>${esc(k === "boss" ? "보스" : k === "battle" ? "전투" : k)}</h3><table><tr><th>항목</th><th>점수</th></tr>${tbl(v)}</table>`).join("")
+    o.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:9999";
+    o.innerHTML = `<div class="card" style="width:min(960px,calc(100vw - 32px));max-height:85vh;overflow:auto;margin:16px;position:relative">
+      <button data-x type="button" title="닫기" style="position:absolute;top:10px;right:12px">✕</button>
+      <h2>⭐ 지금 평점 (출석 점수)</h2>
+      ${sc.mode ? `<p class="muted small">점수 방식: ${esc(MODE[sc.mode] || sc.mode)} · 비운 칸은 1점</p>` : ""}
+      ${parts.length ? parts.map(([k, v]) => `<h3>${esc(PART[k] || k)}</h3><div class="dv-cb">${Object.entries(v).map(([n, x]) =>
+          `<div class="dv-it ${Number(x) > 0 ? "" : "dv-zero"}"><span class="dv-nm">${esc(n)}</span><span class="dv-pt">${esc(x)}</span></div>`).join("")}</div>`).join("")
         : `<p class="muted">평점 설정이 없어요 (출석 한 번 = 1점).</p>`}
-      <p class="muted small">평점은 웹 ⭐ 평점에서 바꿔요. 여기서는 보기만 해요.</p>
-      <p><button data-x>닫기</button></p></div>`;
-    o.querySelector("[data-x]").onclick = () => o.remove();
+      <p class="muted small">평점은 웹 ⭐ 평점에서 바꿔요. 여기서는 보기만 해요.</p></div>`;
+    const close = () => { o.remove(); document.removeEventListener("keydown", esc_); };
+    const esc_ = (e) => { if (e.key === "Escape") close(); };
+    o.addEventListener("click", (e) => { if (e.target === o) close(); });   // 창 바깥을 누르면 닫힘
+    o.querySelector("[data-x]").onclick = close;
+    document.addEventListener("keydown", esc_);
     document.body.appendChild(o);
   }
   // 이전 · 현재 고르기: 차수마다 (연합장부는 길드마다 한 줄). 빈칸 = 자동. 고르면 바로 그 차수에 저장, 확정하면 고정
@@ -396,15 +404,15 @@
   // 규칙 칸 = 투력 가중치(왼쪽) + 출석 가중치(오른쪽). el 안에서만 다시 그림. save(rule) = 저장 함수
   function mountGrowth(el, rule, editable, save, note) {
     formCss();
-    const tail = `최종 가중치 = 투력 헤더 × 투력 상세 + 출석 헤더 × 출석 상세 (예: 50% × 100% + 50% × 40% = 70%) · 가중치 = 점수에 곱하는 % (100% = 보통, 헤더 · 구간 합이 100%일 필요 없음) · 성장률 비교: ${daysText(false)} (자동 = 차수 시작 전 · 끝 전에 마지막으로 올린 기록 · 날짜를 고르면 그때 올린 기록) · 성장률: 이전 · 현재 중 한쪽 기록이 없으면 투력 상세 100% (비교 불가) · 전투력: 현재 기록이 없으면 100% (기록 없음) · 출석률 = 이 차수 점수 항목 출석 점수의 순위 백분위 (1등 쪽이 상위) · 골든멤버 가중치를 넣은 사람은 그 값이 최종${note ? ` · ${note}` : ""}`;
-    const pv = `<button class="gw-pv" type="button">미리보기</button>`;
+    const tail = `최종 가중치 = 투력 비중 × 투력 상세 + 출석 비중 × 출석 상세 (예: 50% × 100% + 50% × 40% = 70%) · 가중치 = 점수에 곱하는 % (100% = 보통, 비중 · 구간 합이 100%일 필요 없음) · 성장률 비교: ${daysText(false)} (자동 = 차수 시작 전 · 끝 전에 마지막으로 올린 기록 · 날짜를 고르면 그때 올린 기록) · 성장률: 이전 · 현재 중 한쪽 기록이 없으면 투력 상세 100% (비교 불가) · 전투력: 현재 기록이 없으면 100% (기록 없음) · 출석률 = 이 차수 점수 항목 출석 점수의 순위 백분위 (1등 쪽이 상위) · 골든멤버 가중치를 넣은 사람은 그 값이 최종${note ? ` · ${note}` : ""}`;
+    const pv = `<button class="gw-pv" type="button" title="지금 평점 보기">미리보기</button>`;
     if (!editable) {
       el.innerHTML = `<div class="card"><h2>📈 가중치 규칙</h2><div class="row" style="align-items:flex-start">
         <div style="flex:1 1 48%;min-width:220px"><h3>투력 가중치</h3>
-          <div class="dv-r"><span class="dv-l">헤더 %</span><div class="dv-c">${esc(wpct(head(rule, "pw")))}</div></div>
+          <div class="dv-r"><span class="dv-l">비중 설정</span><div class="dv-c">${esc(wpct(head(rule, "pw")))}</div></div><hr class="dv-sep">
           <div class="dv-r"><span class="dv-l">구간</span><div class="dv-c">${esc(powerText(rule))}</div></div>${dayPicker(false)}</div>
-        <div style="flex:1 1 48%;min-width:220px"><h3>출석 가중치 ${pv}</h3>
-          <div class="dv-r"><span class="dv-l">헤더 %</span><div class="dv-c">${esc(wpct(head(rule, "aw")))}</div></div>
+        <div style="flex:1 1 48%;min-width:220px"><h3 class="dv-ph">출석 가중치 ${pv}</h3>
+          <div class="dv-r"><span class="dv-l">비중 설정</span><div class="dv-c">${esc(wpct(head(rule, "aw")))}</div></div><hr class="dv-sep">
           <div class="dv-r"><span class="dv-l">구간</span><div class="dv-c">${esc(attText(rule && rule.att))}</div></div></div></div>
         <p class="muted small">${esc(tail)}</p></div>`;
       el.querySelectorAll(".gw-pv").forEach((b) => (b.onclick = showScore));
@@ -424,7 +432,7 @@
         <div class="row" style="align-items:flex-start;gap:12px">
         <div style="flex:1 1 48%;min-width:260px;border:1px solid rgba(127,127,127,.3);border-radius:8px;padding:8px">
           <h3>투력 가중치</h3>
-          <div class="dv-r"><span class="dv-l">헤더 %</span><div class="dv-c"><input id="gw-pw" class="wpi" data-blank="" type="number" min="0" max="10000" step="1" value="${esc(st.pw)}" style="width:5em">% ${WP(st.pw, "")}</div></div>
+          <div class="dv-r"><span class="dv-l">비중 설정</span><div class="dv-c"><input id="gw-pw" class="wpi" data-blank="" type="number" min="0" max="10000" step="1" value="${esc(st.pw)}" style="width:5em">% ${WP(st.pw, "")}</div></div><hr class="dv-sep">
           <div class="dv-r"><span class="dv-l">기준</span><div class="dv-c">${[["growth", "성장률"], ["power", "전투력"]].map(([m, t]) =>
             `<label><input type="radio" name="gw-basis" value="${m}" ${st.basis === m ? "checked" : ""} ${st.mode === "none" ? "disabled" : ""}> ${t}</label>`).join("")}</div></div>
           <div class="dv-r"><span class="dv-l"></span><div class="dv-c muted small">${esc(pw ? `현재 전투력 (${daysText(true)})` : `(현재 전투력 − 이전 전투력) ÷ 이전 전투력 (${daysText(false)})`)}</div></div>
@@ -444,8 +452,8 @@
           ${st.mode === "none" ? "" : `<p><button id="gw-add">+ 구간</button> <span class="muted small">${st.mode === "pct" ? `위에서부터 ${pw ? "전투력" : "성장률"}이 작은 구간` : `위에서부터 1등 쪽 (${pw ? "전투력" : "성장률"} 높은 순)`}</span></p>`}
         </div>
         <div style="flex:1 1 48%;min-width:260px;border:1px solid rgba(127,127,127,.3);border-radius:8px;padding:8px">
-          <h3>출석 가중치 ${pv}</h3>
-          <div class="dv-r"><span class="dv-l">헤더 %</span><div class="dv-c"><input id="gw-aw" class="wpi" data-blank="" type="number" min="0" max="10000" step="1" value="${esc(st.aw)}" style="width:5em">% ${WP(st.aw, "")}</div></div>
+          <h3 class="dv-ph">출석 가중치 ${pv}</h3>
+          <div class="dv-r"><span class="dv-l">비중 설정</span><div class="dv-c"><input id="gw-aw" class="wpi" data-blank="" type="number" min="0" max="10000" step="1" value="${esc(st.aw)}" style="width:5em">% ${WP(st.aw, "")}</div></div><hr class="dv-sep">
           <div class="dv-r"><span class="dv-l">기준</span><div class="dv-c muted small">출석률 = 이 차수 점수 항목 출석 점수의 순위 백분위</div></div>
           ${!st.att.length ? `<div class="dv-r"><span class="dv-l">구간</span><div class="dv-c muted small">출석 상세 = 모두 100%</div></div>` : `<div class="dv-s">${st.att.map((r, i) => {
               if (i !== alast) cum += Number(r.top) || 0;
@@ -482,7 +490,7 @@
       el.querySelector("#gw-save").onclick = async () => {
         sync();
         const n = st.rows.length, an = st.att.length;
-        if (String(st.pw) === "" || String(st.aw) === "") return window.BELLA_WEB.toast("투력 · 출석 헤더 %를 넣으세요", true);
+        if (String(st.pw) === "" || String(st.aw) === "") return window.BELLA_WEB.toast("투력 · 출석 비중 설정을 넣으세요", true);
         if (st.mode !== "none" && st.rows.some((r, i) => String(r.w) === "" || (i < n - 1 && String(r.lim) === "")))
           return window.BELLA_WEB.toast("빈 칸을 채우세요 — 숫자는 직접 넣어요", true);
         if (st.att.some((r, i) => String(r.w) === "" || (i < an - 1 && String(r.top) === "")))
@@ -558,7 +566,12 @@
       + ".dv-cb>label:hover{background:rgba(255,255,255,.04)}"
       + ".dv-cb>label>.dv-nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
       + ".dv-cb>label>.dv-pt{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--muted);min-width:2em;text-align:right}"
-      + ".dv-cb>label.dv-zero{opacity:.45}"
+      + ".dv-cb>label.dv-zero,.dv-cb>.dv-it.dv-zero{opacity:.45}"
+      + ".dv-cb>.dv-it{display:flex;gap:6px;align-items:center;min-width:0;padding:3px 6px}"
+      + ".dv-cb>.dv-it>.dv-nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
+      + ".dv-cb>.dv-it>.dv-pt{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--muted);min-width:2em;text-align:right}"
+      + ".dv-ph{display:flex;align-items:center;gap:8px}.dv-ph>.gw-pv{margin-left:auto;margin-right:4px;font-size:12px;padding:3px 10px}"
+      + ".dv-sep{border:0;border-top:1px solid var(--line);margin:10px 0}"
       + ".dv-r{display:grid;grid-template-columns:6em minmax(0,1fr);gap:6px 10px;align-items:center;margin:6px 0}"
       + ".dv-r>.dv-l{font-size:12px;color:var(--muted)}.dv-r>.dv-c{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;min-width:0}"
       + ".dv-r>.dv-c>label{display:inline-flex;gap:6px;align-items:center}"
