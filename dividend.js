@@ -121,7 +121,7 @@
     const gtabs = me.my_open && me.grp && !ledgers.includes(me.grp) ? [...ledgers, me.grp] : ledgers;
     const canRoles = me.top || me.sup || (me.manager_of || []).length > 0;
     const views = [["my", "🙋 분배금 확인"], ...(me.union_view ? [["union", "🤝 연합장부"]] : []), ...gtabs.map((g) => [`g:${g}`, `🏰 ${g} 길드장부`]),
-                   ...(canRoles ? [["roles", "🔑 권한"]] : []), ...(me.union_view ? [["trade", "🧾 거래 기록"]] : []),
+                   ...(canRoles ? [["roles", "🔑 권한"]] : []), ...(me.union_view || me.trade ? [["trade", "🧾 거래 기록"]] : []),
                    ...(me.union_view || ledgers.length ? [["log", "📒 로그노트"]] : [])];
     if (!ui.view || !views.some(([k]) => k === ui.view)) { ui.view = "my"; ui.rid = null; }
     const nav = `<div class="row" style="margin-bottom:8px">${views.map(([k, t]) =>
@@ -295,7 +295,8 @@
   }
 
   // ---------- 거래 기록 (사용자 결정 12/16) ----------
-  // 원본 = DB(앱 [거래 기록]으로 담은 줄). 구글 시트는 사본. 일반 길드원은 탭 없음, 매니저 · 운영진은 자기 길드 사람이 담은 줄만 (DB가 거름)
+  // 원본 = DB(앱 [거래 기록]으로 담은 줄). 구글 시트는 사본. 매니저 · 운영진 · 수퍼바이저는 자기 길드 사람이 담은 줄만, 마스터는 전부 (DB가 거름)
+  // 일반 길드원은 기록 확인 권한(me.trade = 봇 vb_can 같은 기준)이 있을 때만 탭, 자기가 제출한 줄만 (사용자 12/16 "뿔피리랑 같으면")
   // 기간 = 거래 날짜. 처음엔 최근 30일. 합계는 화면에 걸러 보이는 줄만 더함
   async function tradeView(box, rpc, again, me) {
     const ymd = (d) => new Date(d.getTime() + 9 * 3600e3).toISOString().slice(0, 10);   // 한국 날짜
@@ -318,13 +319,21 @@
         ${sel("tr-who", f.who, whos, "제출 전부")} <input id="tr-q" placeholder="물품 · 옵션 찾기" value="${esc(f.q)}"></div>
       <p>판매 ${won(n("판매"))}건 · 거래 가격 합 ${won(sum("판매", "price"))} · 정산 가격 합 ${won(sum("판매", "settle"))}
         &nbsp;|&nbsp; 구매 ${won(n("구매"))}건 · 거래 가격 합 ${won(sum("구매", "price"))} <span class="muted small">(다이아)</span></p>
-      ${shown.length ? `<table><tr><th>거래 날짜</th><th>형태</th><th>물품</th><th>옵션</th><th>개수</th><th>거래 가격</th><th>정산 가격</th><th>제출</th><th>길드</th><th>기준시각</th></tr>
+      ${shown.length ? `<table><tr><th>거래 날짜</th><th>형태</th><th>물품</th><th>옵션</th><th>개수</th><th>거래 가격</th><th>정산 가격</th><th>제출</th><th>길드</th><th>기준시각</th><th></th></tr>
         ${shown.map((r) => `<tr><td>${esc(r.date)}</td><td>${esc(r.kind)}</td><td>${esc(r.name)}</td><td style="font-size:12px">${esc(r.opts || "")}</td>
           <td style="text-align:right">${won(r.cnt)}</td><td style="text-align:right">${won(r.price)}</td><td style="text-align:right">${r.settle == null ? "" : won(r.settle)}</td>
-          <td>${esc(r.who)}</td><td>${esc(r.grp || "")}</td><td class="muted small">${esc((r.at || "").slice(0, 16).replace("T", " "))}</td></tr>`).join("")}</table>`
+          <td>${esc(r.who)}</td><td>${esc(r.grp || "")}</td><td class="muted small">${esc((r.at || "").slice(0, 16).replace("T", " "))}</td>
+          <td>${r.uid === ui.uid ? `<button class="small" data-tdel="${esc(r.id)}">빼기</button>` : ""}</td></tr>`).join("")}</table>`
         : `<p class="muted small">${rows.length ? "고른 조건에 맞는 줄이 없어요" : "이 기간에 담은 거래 기록이 없어요"}</p>`}</div>`;
     const on = (id, k, reload) => { const el = box.querySelector("#" + id); if (el) el.onchange = () => { f[k] = el.value; reload ? again() : tradeView(box, rpc, again, me); }; };
     on("tr-s", "s", true); on("tr-e", "e", true); on("tr-kind", "kind"); on("tr-grp", "grp"); on("tr-who", "who"); on("tr-q", "q");
+    // 빼기 (사용자 제안 12/16): 내가 제출한 줄에만 버튼. 한 번 묻고 DB에서 그 줄을 지움 (흔적 없음, 시트는 봇이 DB 보고 다시 씀)
+    box.querySelectorAll("[data-tdel]").forEach((b) => (b.onclick = async () => {
+      const r = rows.find((x) => x.id === b.dataset.tdel);
+      if (!r || !(await ask("이 줄을 뺄까요?", `${r.date} ${r.kind} ${r.name}${r.opts ? ` (${r.opts})` : ""} — 빼면 거래 기록과 시트에서 지워지고 되살릴 수 없어요.`))) return;
+      await rpc("div_trade_del", { row_id: r.id });
+      again();
+    }));
   }
 
   // ---------- 성장도 가중치 (사용자 결정 12/09) ----------
