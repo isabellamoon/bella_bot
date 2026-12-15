@@ -764,10 +764,10 @@ ${b.dataset.what}`)) return;
 
   // ---------- 버추얼 벨라 탭: 안내 · 설정(켜기 · 길드원 권한) · 데스노트 · 화이트리스트 ----------
   async function vbellaTab(v) {
-    const rows = await q(sb.from("boss_settings").select("virtual_bella,vb_member_white,vb_member_note,vb_member_board,vb_member_download_win,vb_member_download_mobile,vb_member_rally,vb_win_build,vb_mobile_build").eq("guild_id", G()));
+    const rows = await q(sb.from("boss_settings").select("virtual_bella,vb_member_white,vb_member_note,vb_member_board,vb_member_download_win,vb_member_download_mobile,vb_member_rally,vb_member_trade,vb_win_build,vb_mobile_build").eq("guild_id", G()));
     const s = rows[0] || {};
     const PERMS = [["white", "화이트리스트 등록 · 삭제 (본인 것만)", 1], ["note", "데스노트 등록", 1], ["board", "보스 현황판 갱신 (앱 스캔 · 스샷)", 1],
-                   ["download_win", "🖥️ 윈도우 앱 받기 (웹)", 0], ["download_mobile", "📱 모바일 앱 받기 (웹)", 0], ["rally", "뿔피리 (앱 전체에 용사집결)", 0]];
+                   ["download_win", "🖥️ 윈도우 앱 받기 (웹)", 0], ["download_mobile", "📱 모바일 앱 받기 (웹)", 0], ["rally", "뿔피리 (앱 전체에 용사집결)", 0], ["trade", "거래 기록 담기 (거래소 → 시트)", 0]];
     v.innerHTML = `
       <div class="card">
         <h2>✒️ 버추얼 벨라 (게임 화면 위 도우미 앱)</h2>
