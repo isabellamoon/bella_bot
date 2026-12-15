@@ -121,7 +121,8 @@
     const gtabs = me.my_open && me.grp && !ledgers.includes(me.grp) ? [...ledgers, me.grp] : ledgers;
     const canRoles = me.top || me.sup || (me.manager_of || []).length > 0;
     const views = [["my", "🙋 분배금 확인"], ...(me.union_view ? [["union", "🤝 연합장부"]] : []), ...gtabs.map((g) => [`g:${g}`, `🏰 ${g} 길드장부`]),
-                   ...(canRoles ? [["roles", "🔑 권한"]] : []), ...(me.union_view || ledgers.length ? [["log", "📒 로그노트"]] : [])];
+                   ...(canRoles ? [["roles", "🔑 권한"]] : []), ...(me.union_view ? [["trade", "🧾 거래 기록"]] : []),
+                   ...(me.union_view || ledgers.length ? [["log", "📒 로그노트"]] : [])];
     if (!ui.view || !views.some(([k]) => k === ui.view)) { ui.view = "my"; ui.rid = null; }
     const nav = `<div class="row" style="margin-bottom:8px">${views.map(([k, t]) =>
       `<button data-dv="${esc(k)}" class="${ui.view === k ? "primary" : ""}">${esc(t)}</button>`).join("")}</div>`;
@@ -132,6 +133,7 @@
       if (ui.view === "my") await myView(body, rpc);
       else if (ui.view === "roles") await rolesView(body, rpc, again, me);
       else if (ui.view === "log") await logView(body, rpc, again, me, ledgers);
+      else if (ui.view === "trade") await tradeView(body, rpc, again, me);
       else if (ui.view === "union") await unionView(body, rpc, again);
       else await guildView(body, rpc, again, ui.view.slice(2));
     } catch (e) { console.error(e); body.innerHTML = `<div class="card">불러오지 못했어요: ${esc(e.message)}</div>`; }
@@ -292,23 +294,58 @@
     box.querySelectorAll("[data-lg]").forEach((b) => (b.onclick = () => { ui.logGrp = b.dataset.lg; again(); }));
   }
 
+  // ---------- 거래 기록 (사용자 결정 12/16) ----------
+  // 원본 = DB(앱 [거래 기록]으로 담은 줄). 구글 시트는 사본. 일반 길드원은 탭 없음, 매니저 · 운영진은 자기 길드 사람이 담은 줄만 (DB가 거름)
+  // 기간 = 거래 날짜. 처음엔 최근 30일. 합계는 화면에 걸러 보이는 줄만 더함
+  async function tradeView(box, rpc, again, me) {
+    const ymd = (d) => new Date(d.getTime() + 9 * 3600e3).toISOString().slice(0, 10);   // 한국 날짜
+    if (!ui.tr) ui.tr = { s: ymd(new Date(Date.now() - 29 * 86400e3)), e: ymd(new Date()), kind: "", grp: "", who: "", q: "" };
+    const f = ui.tr;
+    const rows = await rpc("div_trades_get", { s: f.s || null, e: f.e || null });
+    const grps = [...new Set(rows.map((r) => r.grp || "(길드 모름)"))].sort();
+    const whos = [...new Set(rows.map((r) => r.who))].sort();
+    if (f.grp && !grps.includes(f.grp)) f.grp = "";
+    if (f.who && !whos.includes(f.who)) f.who = "";
+    const kw = f.q.trim().toLowerCase();
+    const shown = rows.filter((r) => (!f.kind || r.kind === f.kind) && (!f.grp || (r.grp || "(길드 모름)") === f.grp) && (!f.who || r.who === f.who)
+      && (!kw || `${r.name} ${r.opts || ""}`.toLowerCase().includes(kw)));
+    const sum = (k, key) => shown.filter((r) => r.kind === k).reduce((a, r) => a + Number(r[key] || 0), 0);
+    const n = (k) => shown.filter((r) => r.kind === k).length;
+    const sel = (id, cur, list, all) => `<select id="${id}"><option value="">${all}</option>${list.map((x) => `<option ${x === cur ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>`;
+    box.innerHTML = `<div class="card"><h2>🧾 거래 기록 <span class="muted small">(앱 [거래 기록]으로 담은 줄 · 같은 줄은 한 번만)</span></h2>
+      <div class="row">거래 날짜 <input type="date" id="tr-s" value="${esc(f.s)}"> ~ <input type="date" id="tr-e" value="${esc(f.e)}">
+        ${sel("tr-kind", f.kind, ["구매", "판매"], "구매 · 판매")} ${grps.length > 1 ? sel("tr-grp", f.grp, grps, "모든 길드") : ""}
+        ${sel("tr-who", f.who, whos, "제출 전부")} <input id="tr-q" placeholder="물품 · 옵션 찾기" value="${esc(f.q)}"></div>
+      <p>판매 ${won(n("판매"))}건 · 거래 가격 합 ${won(sum("판매", "price"))} · 정산 가격 합 ${won(sum("판매", "settle"))}
+        &nbsp;|&nbsp; 구매 ${won(n("구매"))}건 · 거래 가격 합 ${won(sum("구매", "price"))} <span class="muted small">(다이아)</span></p>
+      ${shown.length ? `<table><tr><th>거래 날짜</th><th>형태</th><th>물품</th><th>옵션</th><th>개수</th><th>거래 가격</th><th>정산 가격</th><th>제출</th><th>길드</th><th>기준시각</th></tr>
+        ${shown.map((r) => `<tr><td>${esc(r.date)}</td><td>${esc(r.kind)}</td><td>${esc(r.name)}</td><td style="font-size:12px">${esc(r.opts || "")}</td>
+          <td style="text-align:right">${won(r.cnt)}</td><td style="text-align:right">${won(r.price)}</td><td style="text-align:right">${r.settle == null ? "" : won(r.settle)}</td>
+          <td>${esc(r.who)}</td><td>${esc(r.grp || "")}</td><td class="muted small">${esc((r.at || "").slice(0, 16).replace("T", " "))}</td></tr>`).join("")}</table>`
+        : `<p class="muted small">${rows.length ? "고른 조건에 맞는 줄이 없어요" : "이 기간에 담은 거래 기록이 없어요"}</p>`}</div>`;
+    const on = (id, k, reload) => { const el = box.querySelector("#" + id); if (el) el.onchange = () => { f[k] = el.value; reload ? again() : tradeView(box, rpc, again, me); }; };
+    on("tr-s", "s", true); on("tr-e", "e", true); on("tr-kind", "kind"); on("tr-grp", "grp"); on("tr-who", "who"); on("tr-q", "q");
+  }
+
   // ---------- 성장도 가중치 (사용자 결정 12/09) ----------
-  // 성장률 = (현재 전투력 − 이전 전투력) ÷ 이전 전투력. 규칙은 장부마다: 없음 / 퍼센트 방식 / 등수 방식. 숫자는 장부 맡은 사람이 넣음 (기본값 없음)
+  // 성장률 = (현재 성장도 − 이전 성장도) ÷ 이전 성장도. 규칙은 장부마다: 없음 / 퍼센트 방식 / 등수 방식. 숫자는 장부 맡은 사람이 넣음 (기본값 없음)
   const SRC = { golden: "수동 · 골든멤버", rule: "규칙", na: "비교 불가", nodata: "기록 없음", none: "" };
   const pctOf = (r) => (r == null ? "비교 불가" : `${(Number(r) * 100).toFixed(1)}%`);
-  // 이중 가중치 글: 투력 헤더 × 투력 상세 + 출석 헤더 × 출석 상세 (옛 규칙 = 헤더 50% · 출석 상세 100%)
+  // 이중 가중치 글: 성장도 헤더 × 성장도 상세 + 출석 헤더 × 출석 상세 (옛 규칙 = 헤더 50% · 출석 상세 100%)
   const head = (g, k) => (g && g[k] != null ? g[k] : 0.5);
   const attText = (att) => !att || !att.length ? "모두 100%"
     : att.map((s, i) => (s.top == null ? `나머지 ${wpct(s.w)}` : `${i === 0 ? "상위" : "차상위"} ${num(s.top)}% ${wpct(s.w)}`)).join(" · ");
   function ruleText(g) {
-    return `투력 ${wpct(head(g, "pw"))} × [${powerText(g)}] + 출석 ${wpct(head(g, "aw"))} × [${attText(g && g.att)}]`;
+    return `성장도 ${wpct(head(g, "pw"))} × [${powerText(g)}] + 출석 ${wpct(head(g, "aw"))} × [${attText(g && g.att)}]`;
   }
+  // 성장도 기준 셋 (12/16 사용자: 올랐나를 숫자로도 · 전투력 → 성장도 = 게임 길드원 화면 칸 이름) — 성장률 = 오른 비율, 오른 숫자 = 현재 − 이전, 성장도 = 현재 값
+  const BASIS = { growth: "성장률", gain: "오른 숫자", power: "성장도" };
   function powerText(g) {
     if (!g || !g.mode || g.mode === "none") return "모두 100%";
     const st = g.steps || [];
-    const pw = g.basis === "power";
-    return `${pw ? "전투력" : "성장률"} · ${g.mode === "pct" ? "구간" : "등수"} — ` + st.map((s, i) => (i === st.length - 1 ? `나머지 ${wpct(s.w)}`
-      : g.mode === "pct" ? (pw ? `전투력 ${won(s.lt)} 미만 ${wpct(s.w)}` : `성장률 ${num(s.lt)}% 미만 ${wpct(s.w)}`) : `${s.to}등까지 ${wpct(s.w)}`)).join(" · ");
+    const bn = BASIS[g.basis] || BASIS.growth;
+    return `${bn} · ${g.mode === "pct" ? "구간" : "등수"} — ` + st.map((s, i) => (i === st.length - 1 ? `나머지 ${wpct(s.w)}`
+      : g.mode === "pct" ? (g.basis === "growth" || !g.basis ? `성장률 ${num(s.lt)}% 미만 ${wpct(s.w)}` : `${bn} ${won(s.lt)} 미만 ${wpct(s.w)}`) : `${s.to}등까지 ${wpct(s.w)}`)).join(" · ");
   }
   // 성장률 비교 = 기록 묶음 두 개 (사용자 결정 12/09): 한 번에 올린 기록 덩어리(앞 기록과 6시간 넘게 떨어지면 새 묶음).
   // 자동 = 이전: 차수 시작 전 마지막 묶음 · 현재: 차수 끝 전 마지막 묶음. 요일 · 주기 규칙 없음
@@ -403,14 +440,14 @@
       };
     });
   }
-  // 규칙 칸 = 투력 가중치(왼쪽) + 출석 가중치(오른쪽). el 안에서만 다시 그림. save(rule) = 저장 함수
+  // 규칙 칸 = 성장도 가중치(왼쪽) + 출석 가중치(오른쪽). el 안에서만 다시 그림. save(rule) = 저장 함수
   function mountGrowth(el, rule, editable, save, note) {
     formCss();
-    const tail = `최종 가중치 = 투력 비중 × 투력 상세 + 출석 비중 × 출석 상세 (예: 50% × 100% + 50% × 40% = 70%) · 가중치 = 점수에 곱하는 % (100% = 보통, 비중 · 구간 합이 100%일 필요 없음) · 성장률 비교: ${daysText(false)} (자동 = 차수 시작 전 · 끝 전에 마지막으로 올린 기록 · 날짜를 고르면 그때 올린 기록) · 성장률: 이전 · 현재 중 한쪽 기록이 없으면 투력 상세 100% (비교 불가) · 전투력: 현재 기록이 없으면 100% (기록 없음) · 출석률 = 이 차수 점수 항목 출석 점수의 순위 백분위 (1등 쪽이 상위) · 골든멤버 가중치를 넣은 사람은 그 값이 최종${note ? ` · ${note}` : ""}`;
+    const tail = `최종 가중치 = 성장도 비중 × 성장도 상세 + 출석 비중 × 출석 상세 (예: 50% × 100% + 50% × 40% = 70%) · 가중치 = 점수에 곱하는 % (100% = 보통) · 성장도 · 출석 비중 합 = 100% (한쪽을 넣으면 다른 쪽이 맞춰져요) · 구간 가중치는 합이 100%일 필요 없음 · 성장률 비교: ${daysText(false)} (자동 = 차수 시작 전 · 끝 전에 마지막으로 올린 기록 · 날짜를 고르면 그때 올린 기록) · 성장률 · 오른 숫자: 이전 · 현재 중 한쪽 기록이 없으면 성장도 상세 100% (비교 불가) · 성장도: 현재 기록이 없으면 100% (기록 없음) · 출석률 = 이 차수 점수 항목 출석 점수의 순위 백분위 (1등 쪽이 상위) · 골든멤버 가중치를 넣은 사람은 그 값이 최종${note ? ` · ${note}` : ""}`;
     const pv = `<button class="gw-pv" type="button" title="지금 평점 보기">미리보기</button>`;
     if (!editable) {
       el.innerHTML = `<div class="card"><h2>📈 가중치 규칙</h2><div class="row" style="align-items:flex-start">
-        <div style="flex:1 1 48%;min-width:220px"><h3>투력 가중치</h3>
+        <div style="flex:1 1 48%;min-width:220px"><h3>성장도 가중치</h3>
           <div class="dv-r"><span class="dv-l">비중 설정</span><div class="dv-c">${esc(wpct(head(rule, "pw")))}</div></div><hr class="dv-sep">
           <div class="dv-r"><span class="dv-l">구간</span><div class="dv-c">${esc(powerText(rule))}</div></div>${dayPicker(false)}</div>
         <div style="flex:1 1 48%;min-width:220px"><h3 class="dv-ph">출석 가중치 ${pv}</h3>
@@ -428,34 +465,35 @@
                  att: ((rule && rule.att) || []).map((s) => ({ top: s.top ?? "", w: toPct(s.w) })) };
     const draw = (msg) => {
       const last = st.rows.length - 1, alast = st.att.length - 1;
-      const pw = st.basis === "power";
+      const pw = st.basis === "power", bn = BASIS[st.basis] || BASIS.growth;
       let cum = 0;
       el.innerHTML = `<div class="card"><h2>📈 가중치 규칙</h2>
         <div class="row" style="align-items:flex-start;gap:12px">
         <div style="flex:1 1 48%;min-width:260px;border:1px solid rgba(127,127,127,.3);border-radius:8px;padding:8px">
-          <h3>투력 가중치</h3>
-          <div class="dv-r"><span class="dv-l">비중 설정</span><div class="dv-c"><input id="gw-pw" class="wpi" data-blank="" type="number" min="0" max="10000" step="1" value="${esc(st.pw)}" style="width:5em">% ${WP(st.pw, "")}</div></div><hr class="dv-sep">
-          <div class="dv-r"><span class="dv-l">기준</span><div class="dv-c">${[["growth", "성장률"], ["power", "전투력"]].map(([m, t]) =>
+          <h3>성장도 가중치</h3>
+          <div class="dv-r"><span class="dv-l">비중 설정</span><div class="dv-c"><input id="gw-pw" class="wpi" data-blank="" type="number" min="0" max="100" step="1" value="${esc(st.pw)}" style="width:5em">% ${WP(st.pw, "")}</div></div><hr class="dv-sep">
+          <div class="dv-r"><span class="dv-l">기준</span><div class="dv-c">${Object.entries(BASIS).map(([m, t]) =>
             `<label><input type="radio" name="gw-basis" value="${m}" ${st.basis === m ? "checked" : ""} ${st.mode === "none" ? "disabled" : ""}> ${t}</label>`).join("")}</div></div>
-          <div class="dv-r"><span class="dv-l"></span><div class="dv-c muted small">${esc(pw ? `현재 전투력 (${daysText(true)})` : `(현재 전투력 − 이전 전투력) ÷ 이전 전투력 (${daysText(false)})`)}</div></div>
+          <div class="dv-r"><span class="dv-l"></span><div class="dv-c muted small">${esc(pw ? `현재 성장도 (${daysText(true)})` : st.basis === "gain" ? `현재 성장도 − 이전 성장도 (${daysText(false)})` : `(현재 성장도 − 이전 성장도) ÷ 이전 성장도 (${daysText(false)})`)}</div></div>
           ${dayPicker(true)}
           <div class="dv-r"><span class="dv-l">방식</span><div class="dv-c">${[["none", "없음"], ["pct", "구간"], ["rank", "등수"]].map(([m, t]) =>
             `<label><input type="radio" name="gw-mode" value="${m}" ${st.mode === m ? "checked" : ""}> ${t}</label>`).join("")}</div></div>
-          ${st.mode === "none" ? `<div class="dv-r"><span class="dv-l">구간</span><div class="dv-c muted small">투력 상세 = 모두 100%</div></div>` : `<div class="dv-s">${st.rows.map((r, i) => {
+          ${st.mode === "none" ? `<div class="dv-r"><span class="dv-l">구간</span><div class="dv-c muted small">성장도 상세 = 모두 100%</div></div>` : `<div class="dv-s">${st.rows.map((r, i) => {
               // 한 줄 = 6칸: 라벨 · 값 · 단위 · → · 가중치(% · 미리보기) · 빼기
               const lim = i === last ? ["나머지", "", ""]
                 : st.mode === "pct"
-                  ? (pw ? ["전투력", `<input class="gw-lim" data-i="${i}" type="number" min="0" step="1" value="${esc(r.lim)}">`, "미만"]
+                  ? (pw ? ["성장도", `<input class="gw-lim" data-i="${i}" type="number" min="0" step="1" value="${esc(r.lim)}">`, "미만"]
+                     : st.basis === "gain" ? ["오른 숫자", `<input class="gw-lim" data-i="${i}" type="number" step="1" value="${esc(r.lim)}">`, "미만"]
                         : ["성장률", `<input class="gw-lim" data-i="${i}" type="number" step="any" value="${esc(r.lim)}">`, "% 미만"])
                   : ["", `<input class="gw-lim" data-i="${i}" type="number" min="1" step="1" value="${esc(r.lim)}">`, "등까지"];
               return `<span class="dv-l">${lim[0]}</span><span>${lim[1]}</span><span>${lim[2]}</span><span>→</span>
                 <span class="dv-w"><input class="gw-w wpi" data-i="${i}" data-blank="" type="number" min="0" max="10000" step="1" value="${esc(r.w)}">% ${WP(r.w, "")}</span>
                 <span>${i === last ? "" : `<button class="gw-del" data-i="${i}">−</button>`}</span>`; }).join("")}</div>`}
-          ${st.mode === "none" ? "" : `<p><button id="gw-add">+ 구간</button> <span class="muted small">${st.mode === "pct" ? `위에서부터 ${pw ? "전투력" : "성장률"}이 작은 구간` : `위에서부터 1등 쪽 (${pw ? "전투력" : "성장률"} 높은 순)`}</span></p>`}
+          ${st.mode === "none" ? "" : `<p><button id="gw-add">+ 구간</button> <span class="muted small">${st.mode === "pct" ? `위에서부터 ${bn}${st.basis === "growth" ? "이" : "가"} 작은 구간` : `위에서부터 1등 쪽 (${bn} 높은 순)`}</span></p>`}
         </div>
         <div style="flex:1 1 48%;min-width:260px;border:1px solid rgba(127,127,127,.3);border-radius:8px;padding:8px">
           <h3 class="dv-ph">출석 가중치 ${pv}</h3>
-          <div class="dv-r"><span class="dv-l">비중 설정</span><div class="dv-c"><input id="gw-aw" class="wpi" data-blank="" type="number" min="0" max="10000" step="1" value="${esc(st.aw)}" style="width:5em">% ${WP(st.aw, "")}</div></div><hr class="dv-sep">
+          <div class="dv-r"><span class="dv-l">비중 설정</span><div class="dv-c"><input id="gw-aw" class="wpi" data-blank="" type="number" min="0" max="100" step="1" value="${esc(st.aw)}" style="width:5em">% ${WP(st.aw, "")}</div></div><hr class="dv-sep">
           <div class="dv-r"><span class="dv-l">기준</span><div class="dv-c muted small">출석률 = 이 차수 점수 항목 출석 점수의 순위 백분위</div></div>
           ${!st.att.length ? `<div class="dv-r"><span class="dv-l">구간</span><div class="dv-c muted small">출석 상세 = 모두 100%</div></div>` : `<div class="dv-s">${st.att.map((r, i) => {
               if (i !== alast) cum += Number(r.top) || 0;
@@ -472,6 +510,11 @@
       livePct(el);
       bindDays(el);
       all(".gw-pv").forEach((b) => (b.onclick = showScore));
+      // 성장도 · 출석 비중 합 = 100% (12/16 사용자): 한쪽을 넣으면 다른 쪽이 100 − 그 값
+      const pair = (a, b) => { const x = el.querySelector(a), y = el.querySelector(b); if (!x || !y || !x.addEventListener) return;
+        x.addEventListener("input", () => { if (x.value === "") return; const n = Math.min(100, Math.max(0, Number(x.value)));
+          y.value = String(Math.round((100 - n) * 100) / 100); if (y.nextElementSibling) y.nextElementSibling.textContent = pnote(y.value, ""); }); };
+      pair("#gw-pw", "#gw-aw"); pair("#gw-aw", "#gw-pw");
       const sync = () => {
         all(".gw-lim").forEach((x) => (st.rows[x.dataset.i].lim = x.value));
         all(".gw-w").forEach((x) => (st.rows[x.dataset.i].w = x.value));
@@ -492,7 +535,8 @@
       el.querySelector("#gw-save").onclick = async () => {
         sync();
         const n = st.rows.length, an = st.att.length;
-        if (String(st.pw) === "" || String(st.aw) === "") return window.BELLA_WEB.toast("투력 · 출석 비중 설정을 넣으세요", true);
+        if (String(st.pw) === "" || String(st.aw) === "") return window.BELLA_WEB.toast("성장도 · 출석 비중 설정을 넣으세요", true);
+        if (Math.abs(Number(st.pw) + Number(st.aw) - 100) > 0.001) return window.BELLA_WEB.toast("성장도 · 출석 비중 합이 100%여야 해요", true);
         if (st.mode !== "none" && st.rows.some((r, i) => String(r.w) === "" || (i < n - 1 && String(r.lim) === "")))
           return window.BELLA_WEB.toast("빈 칸을 채우세요 — 숫자는 직접 넣어요", true);
         if (st.att.some((r, i) => String(r.w) === "" || (i < an - 1 && String(r.top) === "")))
@@ -505,11 +549,11 @@
     };
     draw();
   }
-  // 사람마다: 이전 · 현재 전투력, 성장률, 가중치(규칙인지 수동인지), 점수 × 가중치, 몫
+  // 사람마다: 이전 · 현재 성장도, 성장률, 가중치(규칙인지 수동인지), 점수 × 가중치, 몫
   function peopleTable(rows, opt) {
     if (!rows || !rows.length) return `<p class="muted small">점수 있는 사람이 없어요.</p>`;
     const gc = opt.growth !== false;   // 연합장부 = 성장도 칸 없음
-    return `<table><tr><th>이름</th>${opt.grp ? "<th>길드</th>" : ""}${gc ? "<th>이전 전투력</th><th>현재 전투력</th><th>성장률</th>" : ""}<th>가중치</th><th>점수 × 가중치</th>${opt.amount ? "<th>세비 + 분배금 = 받는 돈</th>" : opt.fee ? "<th>세비 (직접 받음)</th>" : ""}</tr>
+    return `<table><tr><th>이름</th>${opt.grp ? "<th>길드</th>" : ""}${gc ? "<th>이전 성장도</th><th>현재 성장도</th><th>성장률</th>" : ""}<th>가중치</th><th>점수 × 가중치</th>${opt.amount ? "<th>세비 + 분배금 = 받는 돈</th>" : opt.fee ? "<th>세비 (직접 받음)</th>" : ""}</tr>
       ${rows.map((x) => `<tr class="${x.missing ? "muted" : ""}"><td>${esc(x.name)}${x.char && x.char !== x.name ? ` <span class="muted small">${esc(x.char)}</span>` : ""}${x.missing ? ` <span class="small">(기타누락자 — 세비 없음)</span>` : ""}</td>
         ${opt.grp ? `<td>${esc(x.grp || "")}</td>` : ""}
         ${gc ? `<td>${x.prev == null ? "" : won(x.prev)}</td><td>${x.cur == null ? "" : won(x.cur)}</td>
@@ -813,7 +857,7 @@
         <p class="row">${draft ? `<button id="gr-submit" class="primary">올리기</button>` : ""}
           ${r.status === "voting" ? `<button id="gr-back">초안으로 되돌리기</button>` : ""}
           ${draft || r.status === "voting" || (r.practice && r.status === "confirmed") ? `<button id="gr-cancel">차수 취소</button>` : ""}</p>
-        ${draft ? `<p class="muted small ed-only">올리면 분배금이 고정돼요 (그 시점 전투력 · 성장률 · 가중치도). 결정 방식이 '운영진 한 명이 확정'이면 바로 확정, 아니면 운영진 투표가 시작돼요.</p>` : ""}`}
+        ${draft ? `<p class="muted small ed-only">올리면 분배금이 고정돼요 (그 시점 성장도 · 성장률 · 가중치도). 결정 방식이 '운영진 한 명이 확정'이면 바로 확정, 아니면 운영진 투표가 시작돼요.</p>` : ""}`}
       </div>
       ${r ? missingCard(gr.missing || [], gr.members || [], draft) : ""}
       ${fold("dv-gset", "⚙️ 길드장부 설정 (길드원 공개 · 최종 결정 · 공제)", `
