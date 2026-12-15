@@ -767,7 +767,7 @@ ${b.dataset.what}`)) return;
     const rows = await q(sb.from("boss_settings").select("virtual_bella,vb_member_white,vb_member_note,vb_member_board,vb_member_download_win,vb_member_download_mobile,vb_member_rally,vb_member_trade,vb_member_growth,vb_win_build,vb_mobile_build").eq("guild_id", G()));
     const s = rows[0] || {};
     const PERMS = [["white", "화이트리스트 등록 · 삭제 (본인 것만)", 1], ["note", "데스노트 등록", 1], ["board", "보스 현황판 갱신 (앱 스캔 · 스샷)", 1],
-                   ["download_win", "🖥️ 윈도우 앱 받기 (웹)", 0], ["download_mobile", "📱 모바일 앱 받기 (웹)", 0], ["rally", "뿔피리 (앱 전체에 용사집결)", 0], ["trade", "거래 기록 담기 (거래소 → 시트)", 0], ["growth", "길드원 전투력 담기 (길드원 화면 → 성장도 기록)", 0]];
+                   ["download_win", "🖥️ 윈도우 앱 받기 (웹)", 0], ["download_mobile", "📱 모바일 앱 받기 (웹)", 0], ["rally", "뿔피리 (앱 전체에 용사집결)", 0], ["trade", "거래 기록 담기 (거래소 → 시트)", 0], ["growth", "길드원 성장도 담기 (길드원 화면 → 성장도 기록)", 0]];
     v.innerHTML = `
       <div class="card">
         <h2>✒️ 버추얼 벨라 (게임 화면 위 도우미 앱)</h2>
@@ -1923,7 +1923,7 @@ ${b.dataset.what}`)) return;
         ${cur[k] ? `<button class="ghost small" data-try="${esc(cur[k])}">받아 보기</button>` : ""}</div>`).join("")}
       ${state.botOwner ? `<details><summary><b>⬆️ 빌드 올리기 · 지우기</b> <span class="muted small">(봇 주인만 · 파일 50MB까지)</span></summary>
         <div class="row"><select id="vb-up-k"><option value="win">🖥️ 윈도우 배포판 (VirtualBella-aNN.zip)</option><option value="mobile">📱 모바일 배포판 (VBLite-mNN.apk)</option>
-            <option value="win-adv">🧪 PC 어드밴스판 (베타만)</option></select>
+            <option value="win-adv">🧪 PC 어드밴스판 (베타만)</option><option value="grp">💰 Bella-GRP (Bella-GRP-aNN.zip)</option></select>
           <input type="file" id="vb-up-f" accept=".zip,.apk"><button id="vb-up">올리기</button></div>
         <div class="board-list">${list.map((b) => `<div>${esc(b.path)} <span class="muted small">${mb(b.size)} · ${fmtDate(b.uploaded_at)}</span>
           <button class="ghost small" data-del="${esc(b.path)}">지우기</button></div>`).join("") || `<p class="muted small">올린 빌드 없음</p>`}</div></details>` : ""}`;
@@ -1937,14 +1937,15 @@ ${b.dataset.what}`)) return;
     if (up) up.onclick = async () => {
       const k = box.querySelector("#vb-up-k").value, f = box.querySelector("#vb-up-f").files[0];
       if (!f) return toast("파일을 골라 주세요", "red");
-      const isWin = k.startsWith("win"), ext = isWin ? ".zip" : ".apk";
-      if (!f.name.toLowerCase().endsWith(ext)) return toast(`${isWin ? "윈도우" : "모바일"}은(는) ${ext} 파일이에요`, "red");
+      const isWin = k !== "mobile", ext = isWin ? ".zip" : ".apk";   // grp = Bella-GRP 도 윈도우 zip (분배 탭 받기, SQL div_grp_build)
+      if (!f.name.toLowerCase().endsWith(ext)) return toast(`${k === "grp" ? "Bella-GRP" : isWin ? "윈도우" : "모바일"}은(는) ${ext} 파일이에요`, "red");
       if (!/^[\w.\-]+$/.test(f.name)) return toast("파일 이름은 영문 · 숫자 · - . _ 만 (예: VBLite-m15.apk)", "red");
       up.disabled = true; up.textContent = "올리는 중…";
       const { error } = await sb.storage.from(VB_BUCKET).upload(`${k}/${f.name}`, f,
         { upsert: false, contentType: isWin ? "application/zip" : "application/vnd.android.package-archive" });
       if (error) { up.disabled = false; up.textContent = "올리기"; return toast(`올리기 실패: ${error.message}`, "red"); }
-      toast(k.endsWith("-adv") ? `${f.name} 올렸어요 — 베타 테스터에게 가장 최근 어드밴스판으로 바로 보여요` : `${f.name} 올렸어요 — 위에서 골라야 길드원에게 보여요`);
+      toast(k.endsWith("-adv") ? `${f.name} 올렸어요 — 베타 테스터에게 가장 최근 어드밴스판으로 바로 보여요`
+        : k === "grp" ? `${f.name} 올렸어요 — 분배 탭에 가장 최근 Bella-GRP 로 바로 보여요` : `${f.name} 올렸어요 — 위에서 골라야 길드원에게 보여요`);
       vbBuilds(box, st, after); after();
     };
     box.querySelectorAll("[data-del]").forEach((b) => (b.onclick = async () => {
