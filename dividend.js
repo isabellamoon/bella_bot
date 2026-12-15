@@ -137,7 +137,24 @@
       else if (ui.view === "union") await unionView(body, rpc, again);
       else await guildView(body, rpc, again, ui.view.slice(2));
     } catch (e) { console.error(e); body.innerHTML = `<div class="card">불러오지 못했어요: ${esc(e.message)}</div>`; }
+    // Bella-GRP 받기 (사용자 12/16): 웹에서만 (앱 안에서는 안 보임). 분배 탭 볼 수 있는 사람 + 기록 확인 권한 길드원 = SQL div_grp_build 가 같은 기준으로 거름
+    if (!W.tok && (me.union_view || me.trade)) await grpGet(v, W).catch(() => {});
   };
+
+  async function grpGet(v, W) {
+    const b = await W.q(W.sb.rpc("div_grp_build", { gid: W.G() }));
+    if (!b || !b.path) return;
+    const tag = (b.path.match(/-([am]\d+)\./) || [])[1] || b.path.split("/").pop();
+    v.insertAdjacentHTML("beforeend", `<div class="card"><div class="row"><button data-grp="${esc(b.path)}">Bella-GRP 받기 (${esc(tag)})</button>
+      <span class="muted small">Windows 10 · 11 (zip) · ${(Number(b.size) / 1048576).toFixed(1)}MB · 올린 날 ${esc((b.uploaded_at || "").slice(0, 10))}</span></div>
+      <p class="muted small">받기 주소는 2분 동안만 열려요. 파일은 남에게 넘기지 마세요.</p></div>`);
+    v.querySelector("[data-grp]").onclick = async () => {
+      const name = b.path.split("/").pop();
+      const { data, error } = await W.sb.storage.from("vb-builds").createSignedUrl(b.path, 120, { download: name });
+      if (error || !data || !data.signedUrl) { W.toast(`받기 실패: ${(error && error.message) || "권한이 없어요"}`, "red"); return; }
+      location.href = data.signedUrl;
+    };
+  }
 
   // 보기만 하는 사람: 그린 뒤 입력은 잠그고, 쓰기 버튼 · 추가 줄(.ed-only)은 뺌 (열기 · 목록으로는 남김)
   function lock(box) {
