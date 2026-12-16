@@ -9,7 +9,7 @@
   <title>공지 카드 — 버추얼 벨라</title>
   <!-- 글꼴: Pretendard 웹폰트 (무료 공개, OFL) — 어느 기기에서 써도 같은 글꼴로 카드가 그려지게 -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-  <link rel="stylesheet" href="style.css?v=202612162332">
+  <link rel="stylesheet" href="style.css?v=202612162338">
   <style>
     /* 왼쪽 = 두 줄 메뉴, 오른쪽 = 카드 그 자체 (카드 글 자리에 바로 씀). 모바일은 메뉴 위 · 카드 아래 */
     .nt-wrap { max-width: 1500px; margin: 0 auto; padding: 16px; }
@@ -36,16 +36,20 @@
     #nt-msg.bad { color: #f87171; }
     #nt-posts { margin-top: 8px; font-size: 13px; color: var(--muted); }
     /* 카드: 판 1600 을 화면 너비로 줄여 보임 (transform), 글 자리 · 줄바꿈은 1600 기준 */
-    #nt-card { position: relative; width: 100%; overflow: hidden; }
-    #nt-stage { position: absolute; left: 0; top: 0; width: 1600px; transform-origin: 0 0; }
-    #nt-bg { position: absolute; left: 0; top: 0; display: block; }
-    #nt-text { position: absolute; font-family: 'Pretendard Variable', 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; color: var(--ink); }
-    #nt-title, #nt-body { outline: none; overflow-wrap: anywhere; word-break: keep-all; white-space: pre-wrap; caret-color: var(--ink); }
-    #nt-title { font-size: var(--tp); font-weight: 700; line-height: 1.3; color: var(--ink-title); margin-bottom: calc(var(--bp) * .5); min-height: calc(var(--tp) * 1.3); }
-    #nt-body { font-size: var(--bp); line-height: 1.5; min-height: calc(var(--bp) * 1.5); }
-    #nt-body hr { border: 0; height: 2px; margin: calc(var(--bp) * .3) 0; background: linear-gradient(90deg, transparent, #e6c36a 15%, #e6c36a 85%, transparent); }
-    #nt-title:empty::before, #nt-body:empty::before { content: attr(data-ph); opacity: .45; pointer-events: none; }
-    #nt-title:focus, #nt-body:focus { box-shadow: 0 0 0 2px rgba(167, 139, 250, .35); border-radius: 6px; }
+    .nt-card { position: relative; width: 100%; overflow: hidden; }
+    .nt-card + .nt-card { margin-top: 12px; }
+    .nt-stage { position: absolute; left: 0; top: 0; width: 1600px; transform-origin: 0 0; }
+    .nt-bg { position: absolute; left: 0; top: 0; display: block; }
+    .nt-textbox { position: absolute; font-family: 'Pretendard Variable', 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; color: var(--ink); }
+    .nt-tl, .nt-bd { outline: none; overflow-wrap: anywhere; word-break: keep-all; white-space: pre-wrap; caret-color: var(--ink); }
+    .nt-tl { font-size: var(--tp); font-weight: 700; line-height: 1.3; color: var(--ink-title); margin-bottom: calc(var(--bp) * .5); min-height: calc(var(--tp) * 1.3); }
+    .nt-bd { font-size: var(--bp); line-height: 1.5; min-height: calc(var(--bp) * 1.5); }
+    .nt-bd hr { border: 0; height: 2px; margin: calc(var(--bp) * .3) 0; background: linear-gradient(90deg, transparent, #e6c36a 15%, #e6c36a 85%, transparent); }
+    .nt-tl:empty::before, .nt-bd:empty::before { content: attr(data-ph); opacity: .45; pointer-events: none; }
+    .nt-tl:focus, .nt-bd:focus { box-shadow: 0 0 0 2px rgba(167, 139, 250, .35); border-radius: 6px; }
+    .nt-del { position: absolute; right: 4px; top: 4px; width: 26px; height: 26px; padding: 0; border-radius: 50%; line-height: 1; }
+    .nt-add { display: block; margin-top: 12px; height: 40px; border: 2px dashed var(--line); border-radius: 12px; background: transparent; color: var(--muted); font-size: 22px; }
+    .nt-add:hover { border-color: var(--accent); color: var(--accent); }
     #nt-low { color: #fbbf24; margin-left: 4px; }
     #nt-long { color: #f87171; font-weight: 700; }
   </style>
@@ -93,21 +97,14 @@
           </div>
         </div>
         <div>
-          <div id="nt-card">
-            <div id="nt-stage">
-              <canvas id="nt-bg" width="1600" height="900"></canvas>
-              <div id="nt-text">
-                <div id="nt-title" contenteditable="true" spellcheck="false" data-ph="제목"></div>
-                <div id="nt-body" contenteditable="true" spellcheck="false" data-ph="본문 입력"></div>
-              </div>
-            </div>
-          </div>
+          <div id="nt-pages"></div>
+          <button type="button" id="nt-add" class="nt-add">＋</button>
         </div>
       </div>
     </section>
   </main>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.min.js"></script>
-  <script src="config.js?v=202612162332"></script>
-  <script src="notice-card.js?v=202612162332"></script>
+  <script src="config.js?v=202612162338"></script>
+  <script src="notice-card.js?v=202612162338"></script>
 </body>
 </html>

@@ -27,9 +27,21 @@
   //   그림 높이가 브라우저 캔버스 한계를 넘을 때만 너무 긺 (N.MAX_H)
   N.MAX_H = 16000;
   N.limit = () => N.MAX_H - N.MARGIN.t - N.MARGIN.b - N.PAD.top - N.PAD.bottom;
-  // 자리 계산 하나: bellaAsp = 벨라 그림 가로/세로 (없으면 0.55) · decoAsp · contentH = 글 칸 높이
-  N.geom = function (bellaAsp, contentH, decoAsp) {
+  // 이어 쓰기 쪽 (12/16 사용자 "1280까진 늘어나되, 1280 초과하면 이어 쓰는 페이지가 바로 열리면 되잖아" · "따로 한장씩"):
+  //   쪽마다 글 칸 1280 까지. 넘치면 다음 쪽 (같은 테마 · 같은 배경 · 같은 보드 너비, 벨라 · 장식 없이 글 칸만). 10쪽까지 (디스코드 한 메시지 10장)
+  N.PAGE_H = 1280;
+  N.PAGES = 10;
+  N.CONT = { t: 34, top: 70, left: 70, min: 240 };   // 이어 쓰기 쪽: 위 여백 · 보드 안 위 여백 · 왼쪽 여백 · 보드 최소 높이
+  // 자리 계산 하나: bellaAsp = 벨라 그림 가로/세로 (없으면 0.55) · decoAsp · contentH = 글 칸 높이 · cont = 이어 쓰기 쪽
+  N.geom = function (bellaAsp, contentH, decoAsp, cont) {
     const M = N.MARGIN, P = N.PAD, W = N.W;
+    if (cont) {   // 이어 쓰기 쪽: 보드 자리 · 너비는 1쪽과 같게, 벨라 · 장식 없음
+      const C = N.CONT, ch = contentH || 0;
+      const board = { x: M.l, y: C.t, w: W - M.l - M.r, h: Math.max(C.min, Math.ceil(ch + C.top + P.bottom)) };
+      const text = { x0: board.x + C.left, x1: board.x + board.w - P.right, top: board.y + C.top };
+      text.w = text.x1 - text.x0;
+      return { W, H: C.t + board.h + M.b, board, bella: null, deco: null, text, inner: 0, cont: true, tooLong: ch > N.limit() };
+    }
     const board = { x: M.l, y: M.t, w: W - M.l - M.r, h: 0 };
     const asp = bellaAsp > 0 ? bellaAsp : 0.55;
     let bh = N.BELLA_H, bw = bh * asp, inn = Math.min(bw * 0.5, board.w * 0.2);
@@ -136,8 +148,8 @@
     ctx.fillStyle = F.gold;
     [[B.x, B.y], [B.x + B.w, B.y], [B.x, B.y + B.h], [B.x + B.w, B.y + B.h]].forEach(([x, y]) => { ctx.save(); ctx.translate(x, y); ctx.rotate(Math.PI / 4); ctx.fillRect(-9, -9, 18, 18); ctx.restore(); });
     const deco = o.imgs && o.imgs.deco, bella = o.imgs && o.imgs.bella;
-    if (deco) ctx.drawImage(deco, g.deco.x, g.deco.y, g.deco.w, g.deco.h);
-    if (bella) ctx.drawImage(bella, g.bella.x, g.bella.y, g.bella.w, g.bella.h);
+    if (deco && g.deco) ctx.drawImage(deco, g.deco.x, g.deco.y, g.deco.w, g.deco.h);
+    if (bella && g.bella) ctx.drawImage(bella, g.bella.x, g.bella.y, g.bella.w, g.bella.h);
   };
   // 글 조각 하나 그리기 (화면 칸에서 잰 자리 그대로). seg = { t, x, top, height, font, color, size, u, s }
   N.drawSeg = function (ctx, g) {
@@ -245,10 +257,10 @@
   const rpc = async (fn, args) => { const { data, error } = await sb.rpc(fn, args); if (error) throw new Error(error.message); return data; };
   const say = (msg, bad) => { const t = $("#nt-msg"); t.textContent = msg || ""; t.className = bad ? "bad" : ""; };
   const ART = "notice/themes/";
-  const S = { sess: "", info: null, theme: null, paper: "basic", field: null, range: null, free: "#ff6b6b", scale: 1, g: null, tooLong: false };
+  const S = { sess: "", info: null, theme: null, paper: "basic", field: null, range: null, free: "#ff6b6b", tooLong: false, pages: [] };
   const loadImg = (src) => new Promise((ok) => { if (!src) return ok(null); const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = ART + src; });
   const asp = (img) => img && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 0;
-  const geom = (h) => N.geom(asp(S.theme && S.theme.img), h, asp(S.theme && S.theme.decoImg));
+  const geomOf = (pg, h) => N.geom(asp(S.theme && S.theme.img), h, asp(S.theme && S.theme.decoImg), pg.i > 0);
 
   async function start() {
     const h = (location.hash || "").replace(/^#/, ""), qm = h.match(/(?:^|[?&])code=([^&]+)/);
@@ -271,10 +283,44 @@
     $("#nt-app").hidden = false;
     $("#nt-who").textContent = `${S.info.name || ""}${S.info.until ? ` · ${S.info.until.slice(5, 10).replace("-", "/")} ${S.info.until.slice(11, 16)}까지` : ""}`;
     try { document.execCommand("styleWithCSS", false, false); } catch (e) {}
+    addPage();
     drawMenus(); restore(); wire(); relayout();
-    new ResizeObserver(fit).observe($("#nt-card"));
+    new ResizeObserver(fitAll).observe($("#nt-pages"));
   }
   function fail(msg) { $("#nt-app").hidden = true; $("#nt-stop").hidden = false; $("#nt-stop-msg").textContent = msg; }
+
+  // ---------- 쪽: 1쪽 = 제목 + 본문 (벨라 · 장식), 2쪽부터 = 본문만 ----------
+  // pg = { i, card, stage, cv, box, title(1쪽만), body, auto(넘쳐서 저절로 생긴 쪽), g }
+  function addPage(auto) {
+    if (S.pages.length >= N.PAGES) return null;
+    const i = S.pages.length, card = document.createElement("div");
+    card.className = "nt-card";
+    card.innerHTML = `<div class="nt-stage"><canvas class="nt-bg" width="1600" height="900"></canvas><div class="nt-textbox">
+        ${i === 0 ? `<div class="nt-tl" id="nt-title" contenteditable="true" spellcheck="false" data-ph="제목"></div>` : ""}
+        <div class="nt-bd"${i === 0 ? ` id="nt-body"` : ""} contenteditable="true" spellcheck="false"${i === 0 ? ` data-ph="본문 입력"` : ""}></div></div></div>
+      ${i > 0 ? `<button type="button" class="nt-del" hidden>×</button>` : ""}`;
+    $("#nt-pages").appendChild(card);
+    const pg = { i, card, stage: card.querySelector(".nt-stage"), cv: card.querySelector(".nt-bg"), box: card.querySelector(".nt-textbox"),
+                 title: card.querySelector(".nt-tl"), body: card.querySelector(".nt-bd"), auto: !!auto, g: null };
+    S.pages.push(pg);
+    wireEd(pg.body); if (pg.title) wireEd(pg.title);
+    const del = card.querySelector(".nt-del");
+    if (del) del.onclick = () => removePage(pg);
+    $("#nt-add").hidden = S.pages.length >= N.PAGES;
+    return pg;
+  }
+  function removePage(pg) {
+    if (pg.i === 0) return;
+    pg.card.remove();
+    S.pages.splice(pg.i, 1);
+    S.pages.forEach((p, k) => (p.i = k));
+    if (S.field && !document.contains(S.field)) { S.field = null; S.range = null; }
+    $("#nt-add").hidden = S.pages.length >= N.PAGES;
+    relayout();
+  }
+  const pageOf = (el) => S.pages.find((p) => p.card.contains(el)) || S.pages[0];
+  const hasText = (pg) => !!((pg.title ? pg.title.textContent : "") + pg.body.textContent).trim() || !!pg.body.querySelector("hr");
+  const contentH = (pg) => pg.box.offsetHeight;
 
   // ---------- 메뉴 ----------
   function drawMenus() {
@@ -308,7 +354,8 @@
   }
 
   // ---------- 고른 글자 기억 · 꾸미기 ----------
-  const eds = () => [$("#nt-title"), $("#nt-body")];
+  const eds = () => S.pages.flatMap((p) => (p.title ? [p.title, p.body] : [p.body]));
+  const bodyOf = (ed) => (ed && ed.classList.contains("nt-bd") ? ed : pageOf(ed || S.pages[0].body).body);
   function saveSel() {
     const sel = window.getSelection();
     if (!sel || !sel.rangeCount) return;
@@ -316,20 +363,20 @@
     if (ed) { S.range = r.cloneRange(); S.field = ed; }
   }
   function useSel() {
-    const ed = S.field || $("#nt-body");
+    const ed = S.field && document.contains(S.field) ? S.field : S.pages[0].body;
     ed.focus();
-    if (S.range) { const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(S.range); }
+    if (S.range) { const sel = window.getSelection(); sel.removeAllRanges(); try { sel.addRange(S.range); } catch (e) {} }
     return ed;
   }
   const keepSel = (box) => box.querySelectorAll("button").forEach((b) => b.addEventListener("mousedown", (e) => e.preventDefault()));
   function cmd(name, val) { useSel(); try { document.execCommand(name, false, val); } catch (e) {} saveSel(); relayout(); }
   function color(c, quiet) {
-    useSel();
+    const ed = useSel();
     const sel = window.getSelection();
     if (!sel || sel.isCollapsed) { if (!quiet) say("글자를 먼저 고르세요", true); return; }
     try { document.execCommand("foreColor", false, c || "#000001"); } catch (e) {}
     if (!c) {   // 기본 글자색 = 종이 색 따름: 고른 곳의 색 표시를 걷어냄
-      (S.field || $("#nt-body")).querySelectorAll("font[color], span[style]").forEach((el) => {
+      ed.querySelectorAll("font[color], span[style]").forEach((el) => {
         if (sel.containsNode(el, true)) { if (el.nodeName === "FONT") el.removeAttribute("color"); else el.style.color = ""; }
       });
     }
@@ -341,7 +388,7 @@
     if (!sel || sel.isCollapsed) { say("글자를 먼저 고르세요", true); return; }
     let a = sel.getRangeAt(0).startContainer; if (a.nodeType === 3) a = a.parentElement;
     const zEl = a.closest("[data-z]"), cur = zEl && ed.contains(zEl) ? parseFloat(zEl.dataset.z) : 1, z = N.zStep(cur, dir);
-    const v = ed.id === "nt-title" ? "--tp" : "--bp";
+    const v = ed.classList.contains("nt-tl") ? "--tp" : "--bp";
     try { document.execCommand("fontSize", false, "7"); } catch (e) { return; }
     const made = [];
     ed.querySelectorAll('font[size="7"]').forEach((f) => {
@@ -374,11 +421,11 @@
       let v = t.nodeValue.replace(/\u00a0/g, " ");
       if (pm && v.length >= pm.len) v = v.slice(pm.len);
       t.nodeValue = (mk ? mk + " " : "") + v;
-    } else if (mk) el.insertBefore(document.createTextNode(mk + " "), el.firstChild && el.firstChild.nodeName === "BR" ? el.firstChild : el.firstChild);
+    } else if (mk) el.insertBefore(document.createTextNode(mk + " "), el.firstChild);
   }
   function applyMark(kind) {
     $("#nt-marks").hidden = true;
-    const ed = $("#nt-body"); S.field = ed; useSel();
+    const ed = bodyOf(S.field); S.field = ed; useSel();
     const sel = window.getSelection(), L = lines(ed).filter((x) => x.nodeName !== "HR");
     if (!L.length) { ed.innerHTML = "<div><br></div>"; return applyMark(kind); }
     const rg = sel.rangeCount ? sel.getRangeAt(0) : null;
@@ -388,23 +435,23 @@
     const prev = pick[0].previousElementSibling, pm = prev ? N.parseMarker(lineText(prev)) : null;
     let i = pm && pm.kind === kind ? pm.i + 1 : 0;        // 위 줄이 같은 번호면 이어서
     pick.forEach((x) => setMark(x, all ? "" : N.marker(kind, i++)));
-    renumber(ed);
+    renumber();
     saveSel(); relayout();
   }
-  // 번호 다시 매기기: 같은 번호 종류가 이어진 줄은 1, 2, 3 …
-  function renumber(ed) {
+  // 번호 다시 매기기: 같은 번호 종류가 이어진 줄은 1, 2, 3 … (쪽을 넘어가도 이어짐)
+  function renumber() {
     let run = null, i = 0;
-    lines(ed).forEach((x) => {
+    S.pages.forEach((pg) => lines(pg.body).forEach((x) => {
       const m = x.nodeName === "HR" ? null : N.parseMarker(lineText(x));
       if (!m || !["1.", "①", "가."].includes(m.kind)) { run = null; return; }
       i = run === m.kind ? i + 1 : 0; run = m.kind;
       if (m.i !== i) setMark(x, N.marker(m.kind, i));
-    });
+    }));
   }
   // Enter: 기호 줄에서 누르면 다음 줄에 다음 기호 · 빈 기호 줄에서 누르면 기호 끝
   function onEnter(e) {
     if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
-    const ed = $("#nt-body"), sel = window.getSelection();
+    const ed = e.currentTarget, sel = window.getSelection();
     if (!sel.rangeCount) return;
     let n = sel.getRangeAt(0).startContainer;
     while (n && n.parentNode !== ed && n !== ed) n = n.parentNode;
@@ -420,62 +467,104 @@
       const t = firstText(c), r = document.createRange();
       r.setStart(t, Math.min(t.nodeValue.length, N.marker(m.kind, m.i + 1).length + 1)); r.collapse(true);
       const s2 = window.getSelection(); s2.removeAllRanges(); s2.addRange(r);
-      renumber(ed); saveSel(); relayout();
+      renumber(); saveSel(); relayout();
     }, 0);
   }
 
-  // ---------- 카드 자리 잡기 (글 높이 → 카드 높이, 길면 글자 줄임) ----------
-  function setSize(s) {
-    const st = $("#nt-text").style;
-    st.setProperty("--tp", `${N.SIZE.title * s}px`); st.setProperty("--bp", `${N.SIZE.body * s}px`);
+  // ---------- 넘치면 다음 쪽 (쓰는 중 자동): 쪽마다 글 칸 1280 까지, 넘친 줄은 다음 쪽 앞으로 · 자리가 나면 다시 당겨옴 ----------
+  function flow() {
+    const sel = window.getSelection(), keep = sel && sel.rangeCount ? { n: sel.anchorNode, o: sel.anchorOffset } : null;
+    let over = false;
+    for (let k = 0; k < S.pages.length; k++) {
+      const pg = S.pages[k];
+      lines(pg.body);
+      // 넘치면 맨 아래 줄부터 다음 쪽 앞으로 (줄이 하나뿐이면 그대로 — 그 줄이 1280 보다 큰 경우)
+      while (contentH(pg) > N.PAGE_H && pg.body.children.length > 1) {
+        let nx = S.pages[k + 1];
+        if (!nx) { nx = addPage(true); if (!nx) { over = true; break; } layoutPage(nx); }
+        nx.body.insertBefore(pg.body.lastElementChild, nx.body.firstChild);
+      }
+      // 자리가 나면 다음 쪽 첫 줄을 당겨옴
+      const nx = S.pages[k + 1];
+      while (nx && nx.body.firstElementChild && contentH(pg) <= N.PAGE_H) {
+        const ln = nx.body.firstElementChild;
+        pg.body.appendChild(ln);
+        if (contentH(pg) > N.PAGE_H) { nx.body.insertBefore(ln, nx.body.firstChild); break; }
+      }
+    }
+    // 저절로 생긴 뒤쪽 빈 쪽은 지움 (손으로 연 쪽은 × 로)
+    for (let k = S.pages.length - 1; k > 0; k--) { const pg = S.pages[k]; if (pg.auto && !hasText(pg) && pg.body.children.length <= 1) { pg.card.remove(); S.pages.splice(k, 1); } else break; }
+    S.pages.forEach((p, k) => (p.i = k));
+    $("#nt-add").hidden = S.pages.length >= N.PAGES;
+    if (keep && keep.n && document.contains(keep.n)) {   // 커서가 다른 쪽으로 넘어간 줄에 있으면 그 쪽에서 계속
+      try { const r = document.createRange(); r.setStart(keep.n, Math.min(keep.o, (keep.n.nodeValue || keep.n.childNodes || "").length)); r.collapse(true);
+        const ed = eds().find((e) => e.contains(keep.n)); if (ed && document.activeElement !== ed) ed.focus();
+        sel.removeAllRanges(); sel.addRange(r); } catch (e) {}
+    }
+    return over;   // 10쪽이 다 차서 더 못 넘김
+  }
+
+  // ---------- 쪽 자리 잡기 · 그리기 ----------
+  function layoutPage(pg) {
+    const P = N.paper(S.paper);
+    pg.stage.style.setProperty("--ink", P.text); pg.stage.style.setProperty("--ink-title", P.title);
+    pg.stage.style.setProperty("--tp", `${N.SIZE.title}px`); pg.stage.style.setProperty("--bp", `${N.SIZE.body}px`);
+    const box = geomOf(pg, 0).text;
+    pg.box.style.left = box.x0 + "px"; pg.box.style.width = box.w + "px";
+  }
+  function paintPage(pg) {
+    const L = geomOf(pg, contentH(pg));
+    pg.g = L;
+    pg.box.style.top = L.text.top + "px";
+    pg.stage.style.height = L.H + "px";
+    pg.cv.width = N.W; pg.cv.height = L.H;
+    N.drawBase(pg.cv.getContext("2d"), baseOpt(pg));
+    const del = pg.card.querySelector(".nt-del"); if (del) del.hidden = hasText(pg);   // 빈 쪽만 지울 수 있게
+    fit(pg);
+    return L.tooLong;
   }
   function relayout() {
-    const P = N.paper(S.paper), box = geom(0).text, text = $("#nt-text"), stage = $("#nt-stage");
-    stage.style.setProperty("--ink", P.text); stage.style.setProperty("--ink-title", P.title);
-    text.style.left = box.x0 + "px"; text.style.width = box.w + "px";
-    setSize(1); S.scale = 1;
-    const L = geom(text.offsetHeight);
-    S.g = L; S.tooLong = L.tooLong;
-    text.style.top = L.text.top + "px";
-    stage.style.height = L.H + "px";
-    const cv = $("#nt-bg"); cv.width = N.W; cv.height = L.H;
-    N.drawBase(cv.getContext("2d"), baseOpt());
-    fit();
-    $("#nt-long").hidden = !L.tooLong;
-    $("#nt-send").disabled = L.tooLong; $("#nt-save").disabled = L.tooLong; $("#nt-copy").disabled = L.tooLong;
+    S.pages.forEach(layoutPage);
+    const over = flow();
+    S.pages.forEach(layoutPage);
+    let long = over;
+    S.pages.forEach((pg) => { if (paintPage(pg)) long = true; });
+    S.tooLong = long;
+    $("#nt-long").hidden = !long;
+    $("#nt-send").disabled = long; $("#nt-save").disabled = long; $("#nt-copy").disabled = long;
     const m = model(), low = N.colorsUsed(m).filter((c) => N.lowColor(c, S.paper));
     $("#nt-low").hidden = !low.length;
     try { sessionStorage.setItem("notice_draft", JSON.stringify({ model: m, mention: $("#nt-mention").value, theme: S.theme.id, paper: S.paper })); } catch (e) {}
   }
-  function baseOpt() {
-    const body = $("#nt-body");
-    return { g: S.g, paper: S.paper, imgs: { bella: S.theme.img, deco: S.theme.decoImg },
-             bodyTop: S.g.text.top + body.offsetTop, lh: N.SIZE.body * S.scale * N.SIZE.lh };
+  function baseOpt(pg) {
+    return { g: pg.g, paper: S.paper, imgs: pg.i === 0 ? { bella: S.theme.img, deco: S.theme.decoImg } : {},
+             bodyTop: pg.g.text.top + pg.body.offsetTop, lh: N.SIZE.body * N.SIZE.lh };
   }
   // 판(1600)을 화면 너비에 맞춰 줄여 보임 — 글 자리 · 줄바꿈은 1600 기준 그대로
-  function fit() {
-    const wrap = $("#nt-card"), k = Math.min(1, wrap.clientWidth / N.W);
-    $("#nt-stage").style.transform = `scale(${k})`;
-    wrap.style.height = Math.ceil((S.g ? S.g.H : 900) * k) + "px";
+  function fit(pg) {
+    const k = Math.min(1, pg.card.clientWidth / N.W);
+    pg.stage.style.transform = `scale(${k})`;
+    pg.card.style.height = Math.ceil((pg.g ? pg.g.H : 900) * k) + "px";
+    const add = $("#nt-add"), g = S.pages[0].g;   // [＋] = 보드 너비
+    if (g) { add.style.marginLeft = (g.board.x / N.W * 100) + "%"; add.style.width = (g.board.w / N.W * 100) + "%"; }
   }
+  const fitAll = () => S.pages.forEach(fit);
 
-  // ---------- 올리는 그림: 바탕 + 칸 글자(브라우저가 놓은 자리 그대로) ----------
-  function render() {
-    const cv = document.createElement("canvas"); cv.width = N.W; cv.height = S.g.H;
+  // ---------- 올리는 그림 (쪽마다 한 장): 바탕 + 칸 글자(브라우저가 놓은 자리 그대로) ----------
+  function render(pg) {
+    const cv = document.createElement("canvas"); cv.width = N.W; cv.height = pg.g.H;
     const ctx = cv.getContext("2d");
-    N.drawBase(ctx, baseOpt());
-    const stage = $("#nt-stage"), sr = stage.getBoundingClientRect(), k = sr.width / N.W;
+    N.drawBase(ctx, baseOpt(pg));
+    const sr = pg.stage.getBoundingClientRect(), k = sr.width / N.W;
     const X = (v) => (v - sr.left) / k, Y = (v) => (v - sr.top) / k;
-    eds().forEach((ed) => {
-      // 구분선
-      ed.querySelectorAll("hr").forEach((hr) => {
+    (pg.title ? [pg.title, pg.body] : [pg.body]).forEach((ed) => {
+      ed.querySelectorAll("hr").forEach((hr) => {   // 구분선
         const r = hr.getBoundingClientRect(), x = X(r.left), w = r.width / k, y = Y(r.top + r.height / 2);
         const g = ctx.createLinearGradient(x, 0, x + w, 0);
         g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(0.15, N.FRAMECOL.line); g.addColorStop(0.85, N.FRAMECOL.line); g.addColorStop(1, "rgba(0,0,0,0)");
         ctx.fillStyle = g; ctx.fillRect(x, y - 1, w, 2);
       });
-      // 글자: 글 조각마다 줄 단위로 묶어 그림
-      const tw = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT);
+      const tw = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT);   // 글자: 글 조각마다 줄 단위로 묶어 그림
       for (let n = tw.nextNode(); n; n = tw.nextNode()) {
         const txt = n.nodeValue || ""; if (!txt) continue;
         const el = n.parentElement, cs = getComputedStyle(el);
@@ -487,24 +576,32 @@
         for (let i = 0; i < txt.length; i++) {
           rg.setStart(n, i); rg.setEnd(n, i + 1);
           const rs = rg.getClientRects(); if (!rs.length) continue;
-          const r = rs[rs.length - 1], top = Y(r.top), x = X(r.left), h = r.height / k;
-          if (seg && Math.abs(top - seg.top) < h * 0.5) { seg.t += txt[i] === " " ? " " : txt[i]; seg.w = X(r.right) - seg.x; continue; }
+          const r = rs[rs.length - 1], top = Y(r.top), x = X(r.left), h = r.height / k, ch = txt[i] === "\u00a0" ? " " : txt[i];
+          if (seg && Math.abs(top - seg.top) < h * 0.5) { seg.t += ch; seg.w = X(r.right) - seg.x; continue; }
           flush();
-          seg = { t: txt[i] === " " ? " " : txt[i], x, top, height: h, font, color, size, u: f.u, s: f.s, w: r.width / k };
+          seg = { t: ch, x, top, height: h, font, color, size, u: f.u, s: f.s, w: r.width / k };
         }
         flush();
       }
     });
     return cv;
   }
+  const sendPages = () => S.pages.filter((p) => p.i === 0 || hasText(p));   // 빈 이어 쓰기 쪽은 그림에서 뺌
+  const toB64 = (cv) => { const u = cv.toDataURL("image/png"); return u.slice(u.indexOf(",") + 1); };
+  const toBlob = (cv) => new Promise((ok) => cv.toBlob(ok, "image/png"));
 
-  const model = () => ({ v: 2, title: N.readTitle($("#nt-title")), blocks: N.readEditor($("#nt-body")) });
+  // 기록: title · pages(쪽마다 블록) · blocks(전부 이어서)
+  function model() {
+    const pages = S.pages.map((p) => N.readEditor(p.body));
+    return { v: 3, title: N.readTitle(S.pages[0].title), pages, blocks: pages.flat() };
+  }
   function restore() {
     try {
       const d = JSON.parse(sessionStorage.getItem("notice_draft") || "null");
       if (!d || !d.model) return;
-      $("#nt-title").innerHTML = N.toHtml([{ type: "p", align: d.model.title.align, runs: d.model.title.runs, v: "--tp" }]);
-      $("#nt-body").innerHTML = N.toHtml(d.model.blocks);
+      S.pages[0].title.innerHTML = N.toHtml([{ type: "p", align: d.model.title.align, runs: d.model.title.runs, v: "--tp" }]);
+      const pages = d.model.pages || [d.model.blocks || []];
+      pages.forEach((bl, k) => { const pg = S.pages[k] || addPage(); if (pg) pg.body.innerHTML = N.toHtml(bl); });
       S.mention = d.mention || "";
       const t = S.themes.find((x) => x.id === d.theme); if (t) S.theme = t;
       if (N.PAPERS[d.paper]) S.paper = d.paper;
@@ -512,14 +609,15 @@
       if ([...$("#nt-mention").options].some((o) => o.value === S.mention)) $("#nt-mention").value = S.mention;
     } catch (e) {}
   }
+  function wireEd(ed) {
+    ed.addEventListener("input", relayout);
+    ed.addEventListener("focus", () => (S.field = ed));
+    ed.addEventListener("paste", (e) => { e.preventDefault(); const t = (e.clipboardData || window.clipboardData).getData("text/plain") || ""; document.execCommand("insertText", false, ed.classList.contains("nt-tl") ? t.replace(/\s*\n\s*/g, " ") : t); });
+    ed.addEventListener("drop", (e) => e.preventDefault());
+    if (ed.classList.contains("nt-tl")) ed.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); S.pages[0].body.focus(); } });   // 제목은 한 칸
+    else ed.addEventListener("keydown", onEnter);
+  }
   function wire() {
-    eds().forEach((ed) => {
-      ed.addEventListener("input", relayout);
-      ed.addEventListener("focus", () => (S.field = ed));
-      ed.addEventListener("paste", (e) => { e.preventDefault(); const t = (e.clipboardData || window.clipboardData).getData("text/plain") || ""; document.execCommand("insertText", false, ed.id === "nt-title" ? t.replace(/\s*\n\s*/g, " ") : t); });
-      ed.addEventListener("drop", (e) => e.preventDefault());
-    });
-    $("#nt-title").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("#nt-body").focus(); } });   // 제목은 한 칸
     document.addEventListener("selectionchange", saveSel);
     $("#nt-mention").onchange = relayout;
     keepSel($("#nt-menu"));
@@ -535,35 +633,14 @@
     $("#nt-mark").onclick = () => { const p = $("#nt-marks"); p.hidden = !p.hidden; };
     document.querySelectorAll("[data-mark]").forEach((b) => (b.onclick = () => applyMark(b.dataset.mark)));
     document.addEventListener("mousedown", (e) => { if (!e.target.closest(".nt-dd")) $("#nt-marks").hidden = true; });
-    $("#nt-body").addEventListener("keydown", onEnter);
-    $("#nt-hr").onclick = () => { S.field = $("#nt-body"); cmd("insertHorizontalRule"); };
+    $("#nt-hr").onclick = () => { S.field = bodyOf(S.field); cmd("insertHorizontalRule"); };
     document.querySelectorAll("[data-align]").forEach((b) => (b.onclick = () => cmd({ left: "justifyLeft", center: "justifyCenter", right: "justifyRight" }[b.dataset.align])));
+    $("#nt-add").onclick = () => { const pg = addPage(false); if (!pg) return; relayout(); pg.body.focus(); S.field = pg.body; };
     $("#nt-send").onclick = send;
     $("#nt-save").onclick = savePng;
     $("#nt-copy").onclick = copyPng;
     if (!(navigator.clipboard && window.ClipboardItem)) $("#nt-copy").hidden = true;   // 그림 복사를 못 하는 브라우저
   }
-  async function send() {
-    const m = model(), title = m.title.runs.map((r) => r.t).join("").trim();
-    if (!title && !m.blocks.some((b) => b.type === "p" || b.type === "li")) return say("제목이나 본문을 넣어 주세요", true);
-    if (S.tooLong) return say("글이 너무 길어요", true);
-    const L = S.info.channels || [], ch = L.length ? $("#nt-ch").value : "", mention = $("#nt-mention").value;
-    if (L.length && !ch) return say("배포 채널을 골라 주세요", true);
-    const opt = (id) => { const o = $(id).selectedOptions[0]; return o ? o.textContent : ""; };
-    if (!confirm(`전송할까요?\n${opt("#nt-ch")}${mention ? ` · ${opt("#nt-mention")}` : ""}`)) return;
-    const b = $("#nt-send"); b.disabled = true; say("전송 중…");
-    try {
-      window.getSelection().removeAllRanges();
-      const url = render().toDataURL("image/png"), b64 = url.slice(url.indexOf(",") + 1);
-      if (b64.length > 8 * 1024 * 1024 * 4 / 3) throw new Error("그림이 너무 커요 (8MB 까지)");
-      const id = await rpc("notice_post", { sess: S.sess, theme: S.theme.id, title_: title, body_: JSON.stringify(m), message_: mention, png_b64: b64, ch, paper_: S.paper });
-      say("보냈어요");
-      showPosts();
-    } catch (e) { say(e.message, true); }
-    b.disabled = S.tooLong;
-  }
-  // 내보내기 (12/16 사용자 "완성된 공지카드 내보내기 버튼도 … 카톡방에도 올릴 가능성"): 올리는 그림과 같은 PNG (render 하나)
-  const fileName = () => { const d = new Date(Date.now() + 9 * 3600e3).toISOString(); return `공지카드-${d.slice(0, 10).replace(/-/g, "")}-${d.slice(11, 16).replace(":", "")}.png`; };
   function ready() {
     const m = model();
     if (!m.title.runs.map((r) => r.t).join("").trim() && !m.blocks.some((b) => b.type === "p" || b.type === "li")) { say("제목이나 본문을 넣어 주세요", true); return false; }
@@ -571,22 +648,48 @@
     window.getSelection().removeAllRanges();
     return true;
   }
-  function savePng() {
+  // 전송 = 쪽마다 한 장, 디스코드 한 메시지에 여러 장 (12/16 사용자 "디코엔 한방에 가도 되고")
+  async function send() {
     if (!ready()) return;
-    render().toBlob((b) => {
+    const m = model(), title = m.title.runs.map((r) => r.t).join("").trim();
+    const L = S.info.channels || [], ch = L.length ? $("#nt-ch").value : "", mention = $("#nt-mention").value;
+    if (L.length && !ch) return say("배포 채널을 골라 주세요", true);
+    const opt = (id) => { const o = $(id).selectedOptions[0]; return o ? o.textContent : ""; };
+    const pgs = sendPages();
+    if (!confirm(`전송할까요?\n${opt("#nt-ch")}${mention ? ` · ${opt("#nt-mention")}` : ""}${pgs.length > 1 ? ` · ${pgs.length}장` : ""}`)) return;
+    const b = $("#nt-send"); b.disabled = true; say("전송 중…");
+    try {
+      const all = pgs.map((p) => toB64(render(p)));
+      if (all.some((x) => x.length > 8 * 1024 * 1024 * 4 / 3)) throw new Error("그림이 너무 커요 (한 장 8MB 까지)");
+      const id = await rpc("notice_post", { sess: S.sess, theme: S.theme.id, title_: title, body_: JSON.stringify(m), message_: mention, png_b64: all[0], ch, paper_: S.paper, more_b64: all.slice(1) });
+      say("보냈어요");
+      showPosts();
+    } catch (e) { say(e.message, true); }
+    b.disabled = S.tooLong;
+  }
+  // 내보내기 (12/16 사용자 "완성된 공지카드 내보내기 버튼도 … 카톡방에도"): 쪽마다 PNG (공지카드-날짜-시각-1.png …)
+  const fileName = (k, n) => { const d = new Date(Date.now() + 9 * 3600e3).toISOString(); return `공지카드-${d.slice(0, 10).replace(/-/g, "")}-${d.slice(11, 16).replace(":", "")}${n > 1 ? `-${k + 1}` : ""}.png`; };
+  async function savePng() {
+    if (!ready()) return;
+    const pgs = sendPages();
+    for (let k = 0; k < pgs.length; k++) {
+      const b = await toBlob(render(pgs[k]));
       if (!b) return say("그림을 만들지 못했어요", true);
       const a = document.createElement("a"), url = URL.createObjectURL(b);
-      a.href = url; a.download = fileName(); document.body.appendChild(a); a.click(); a.remove();
+      a.href = url; a.download = fileName(k, pgs.length); document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
-      say("내려받았어요");
-    }, "image/png");
+      if (k < pgs.length - 1) await new Promise((ok) => setTimeout(ok, 350));   // 여러 장을 브라우저가 막지 않게 조금씩
+    }
+    say("내려받았어요");
   }
+  // 복사 = 지금 쓰고 있는 쪽 한 장 (클립보드는 한 장씩)
   async function copyPng() {
     if (!ready()) return;
     try {
-      const b = await new Promise((ok) => render().toBlob(ok, "image/png"));
+      const pg = S.field && document.contains(S.field) ? pageOf(S.field) : S.pages[0];
+      const b = await toBlob(render(pg));
       await navigator.clipboard.write([new ClipboardItem({ "image/png": b })]);
-      say("복사했어요");
+      say(S.pages.length > 1 ? `${pg.i + 1}쪽 복사했어요` : "복사했어요");
     } catch (e) { say("복사가 안 돼요", true); }
   }
   async function showPosts() {
@@ -595,7 +698,7 @@
       $("#nt-posts").innerHTML = rows.map((r) => `<div>${esc(r.id)}번 · ${esc((r.created_at || "").slice(5, 16).replace("T", " "))} 보냄 · ${r.status === "done" ? `디스코드에 올림${r.posted_at ? ` ${esc(r.posted_at.slice(11, 16))}` : ""}` : r.status === "fail" ? `못 올림${r.error ? `: ${esc(r.error)}` : ""}` : "올리는 중"}</div>`).join("")
         + (rows.length ? `<button type="button" id="nt-posts-re" class="ghost small">⟳ 다시 보기</button>` : "");
       const re = $("#nt-posts-re"); if (re) re.onclick = showPosts;
-    } catch (e) { /* 상태 보기만 실패 — 올리기는 이미 됨 */ }
+    } catch (e) { /* 상태 보기만 실패 — 전송은 이미 됨 */ }
   }
   // Pretendard 를 받은 뒤 시작 (최대 4초 기다림 — 못 받으면 다음 글꼴로 그대로 시작)
   const fontsIn = document.fonts && document.fonts.load
