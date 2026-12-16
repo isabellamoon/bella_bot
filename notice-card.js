@@ -1,7 +1,9 @@
 // /공지 벨라 테마 공지 카드 — 쓰기 페이지 (notice-card.html, 파일 이름: notice.js 는 총괄의 안내 팝업) + 카드 그리기 (12/16 사용자, 설계 docs/reports/notice-card-design-2026-12-16.md)
 // 미리보기와 올리는 PNG 는 같은 draw() — 어긋날 일 없음. 봇은 받은 PNG 를 올리기만.
 // 열기: 봇 /공지 버튼 주소 #notice?code=<1회용 코드> (index.html 이 이리로 넘김) · notice-card.html#<코드> 도 됨 → notice_open → 페이지 세션 (sessionStorage, 연 뒤엔 시간 제한 없음 · 쓸 사람 기한만)
-// 본문 표시: **굵게** · [금]금빛[/금] · [라]라벤더[/라] · 줄 앞 '• ' = 목록 · 한 줄 '---' = 구분선. 글꼴 · 크기 · 그림 넣기는 없음 (사용자 결정)
+// 본문 표시: **굵게** · __밑줄__ · ~~취소선~~ · [금]금빛[/금] · [라]라벤더[/라] · 줄 앞 '• ' = 목록 · 한 줄 '---' = 구분선
+//   · 줄 앞 [가운데] · [오른쪽] = 그 줄 정렬 (없으면 왼쪽, 제목 칸도 같음). 글꼴 · 크기 · 그림 넣기는 없음 (사용자 결정)
+//   12/16 사용자 "정렬이랑 볼드, 밑줄, 취소선을 넣고 일시를 빼는게 낫겠는데." → 날짜 · 시각 넣기 뺌, 밑줄 · 취소선 선 색 = 글자색
 (function () {
   const N = {};
   // ---------- 판 크기 · 자리 (가로 1600 고정, 세로는 글 길이) ----------
@@ -14,13 +16,15 @@
   const DEF = { bg: ["#1b1f44", "#0c0f26"], text: "#f3f0ff", gold: "#e6c36a", lav: "#c4b5fd", frameGold: "#d9b25f", frameLav: "#a78bfa", glow: "rgba(167,139,250,.75)" };
   N.colors = (style) => Object.assign({}, DEF, style || {});
 
-  // ---------- 본문 읽기: 블록(p · li · hr · gap) + 글 조각(굵게 · 색) ----------
+  // ---------- 본문 읽기: 블록(p · li · hr · gap, 정렬) + 글 조각(굵게 · 밑줄 · 취소선 · 색) ----------
   N.parseInline = function (s) {
-    const runs = []; let b = false, c = null, buf = "";
-    const push = () => { if (buf) { runs.push({ t: buf, b, c }); buf = ""; } };
+    const runs = []; let b = false, u = false, x = false, c = null, buf = "";
+    const push = () => { if (buf) { runs.push({ t: buf, b, c, u, s: x }); buf = ""; } };
     for (let i = 0; i < s.length;) {
       const rest = s.slice(i);
       if (rest.startsWith("**")) { push(); b = !b; i += 2; continue; }
+      if (rest.startsWith("__")) { push(); u = !u; i += 2; continue; }
+      if (rest.startsWith("~~")) { push(); x = !x; i += 2; continue; }
       const m = rest.match(/^\[(\/?)(금|라)\]/);
       if (m) { push(); c = m[1] ? null : (m[2] === "금" ? "gold" : "lav"); i += m[0].length; continue; }
       buf += s[i]; i++;
@@ -28,12 +32,18 @@
     push();
     return runs;
   };
+  const ALIGN = { 왼쪽: "left", 가운데: "center", 오른쪽: "right" };
+  N.splitAlign = function (line) {   // '[가운데] 글' → ['center', '글']
+    const m = String(line || "").match(/^\s*\[(왼쪽|가운데|오른쪽)\]\s?/);
+    return m ? [ALIGN[m[1]], line.slice(m[0].length)] : ["left", String(line || "")];
+  };
   N.parseBody = function (text) {
-    return String(text || "").replace(/\r/g, "").split("\n").map((line) => {
+    return String(text || "").replace(/\r/g, "").split("\n").map((raw) => {
+      const [align, line] = N.splitAlign(raw);
       if (/^\s*-{3,}\s*$/.test(line)) return { type: "hr" };
       if (!line.trim()) return { type: "gap" };
       const li = line.match(/^\s*[•·]\s?(.*)$/);
-      return li ? { type: "li", runs: N.parseInline(li[1]) } : { type: "p", runs: N.parseInline(line) };
+      return li ? { type: "li", align, runs: N.parseInline(li[1]) } : { type: "p", align, runs: N.parseInline(line) };
     });
   };
 
@@ -42,7 +52,7 @@
   function wrapRuns(runs, maxW, px, measure, indent) {
     // 글자 단위로 쪼개 공백에서 끊고, 공백이 없으면 글자에서 끊음
     const toks = [];
-    runs.forEach((r) => (r.t.match(/\s+|[^\s]/g) || []).forEach((ch) => toks.push({ t: ch, b: r.b, c: r.c })));
+    runs.forEach((r) => (r.t.match(/\s+|[^\s]/g) || []).forEach((ch) => toks.push({ t: ch, b: r.b, c: r.c, u: r.u, s: r.s })));
     const lines = []; let cur = [], w = indent, lastSp = -1;
     const wOf = (k) => measure(font(px, k.b), k.t);
     for (const k of toks) {
@@ -58,16 +68,21 @@
     }
     if (cur.length) lines.push(cur);
     // 같은 모양 글자 묶기
-    return lines.map((ln) => ln.reduce((a, k) => { const p = a[a.length - 1]; if (p && p.b === k.b && p.c === k.c) p.t += k.t; else a.push({ ...k }); return a; }, []));
+    return lines.map((ln) => ln.reduce((a, k) => { const p = a[a.length - 1]; if (p && p.b === k.b && p.c === k.c && p.u === k.u && p.s === k.s) p.t += k.t; else a.push({ ...k }); return a; }, []));
   }
   N.layout = function (doc, measure, bellaW) {
     const x0 = N.FRAME.out + Math.round(bellaW) + N.PAD.gap, x1 = N.W - N.FRAME.out - N.PAD.right, maxW = x1 - x0;
     const blocks = N.parseBody(doc.body);
+    // 한 줄의 너비 → 정렬 자리 (왼쪽 = x0+들여쓰기, 가운데 · 오른쪽 = 글 칸 안에서)
+    const lineW = (ln, px) => ln.reduce((a, k) => a + measure(font(px, k.b), k.t), 0);
+    const place = (align, w, ind) => align === "center" ? x0 + ind + Math.max(0, (maxW - ind - w) / 2) : align === "right" ? x0 + Math.max(ind, maxW - w) : x0 + ind;
+    const [tAlign, tText] = N.splitAlign((doc.title || "").trim());
+    const tRuns = N.parseInline(tText.trim()).map((r) => ({ ...r, b: true, c: r.c || "gold" }));   // 제목 = 굵게 · 금빛 (색 · 밑줄 · 취소선은 고른 대로)
     const run = (s) => {
       const tp = N.SIZE.title * s, bp = N.SIZE.body * s, lh = bp * N.SIZE.lh, items = [];
       let y = 0;
-      if ((doc.title || "").trim()) {
-        wrapRuns([{ t: doc.title.trim(), b: true, c: "gold" }], maxW, tp, measure, 0).forEach((ln) => { items.push({ y: y + tp, x: x0, px: tp, runs: ln }); y += tp * 1.3; });
+      if (tRuns.length) {
+        wrapRuns(tRuns, maxW, tp, measure, 0).forEach((ln) => { items.push({ y: y + tp, x: place(tAlign, lineW(ln, tp), 0), px: tp, runs: ln }); y += tp * 1.3; });
         y += bp * 0.5;
       }
       const bullet = measure(font(bp, false), "•  ");
@@ -76,7 +91,8 @@
         if (bk.type === "hr") { items.push({ hr: true, y: y + lh * 0.45, x: x0, w: maxW }); y += lh * 0.9; return; }
         const ind = bk.type === "li" ? bullet : 0;
         wrapRuns(bk.runs, maxW, bp, measure, ind).forEach((ln, i) => {
-          items.push({ y: y + bp, x: x0 + ind, px: bp, runs: ln, dot: bk.type === "li" && i === 0 ? x0 : null });
+          const x = place(bk.align, lineW(ln, bp), ind);
+          items.push({ y: y + bp, x, px: bp, runs: ln, dot: bk.type === "li" && i === 0 ? x - ind : null });
           y += lh;
         });
       });
@@ -127,7 +143,11 @@
       let x = it.x;
       it.runs.forEach((r) => {
         ctx.font = font(it.px, r.b); ctx.fillStyle = r.c === "gold" ? C.gold : r.c === "lav" ? C.lav : C.text;
-        ctx.fillText(r.t, x, it.y); x += ctx.measureText(r.t).width;
+        ctx.fillText(r.t, x, it.y);
+        const w = ctx.measureText(r.t).width, th = Math.max(2, Math.round(it.px * 0.06));
+        if (r.u) ctx.fillRect(x, it.y + Math.round(it.px * 0.12), w, th);    // 밑줄 · 취소선 = 글자색 그대로
+        if (r.s) ctx.fillRect(x, it.y - Math.round(it.px * 0.32), w, th);
+        x += w;
       });
     });
     // 우상단 장식 (테두리 모서리에 걸침)
@@ -135,14 +155,6 @@
     // 벨라: 발끝 = 카드 왼쪽 아래, 맨 위에 그림 (머리는 테두리 위로)
     if (bella) ctx.drawImage(bella, o + 6, L.H - N.BELLA_H, bellaW, N.BELLA_H);
     return L;
-  };
-
-  // 날짜 · 시각 넣기 모양: 12/17(수) 10:00
-  N.fmtWhen = function (v) {
-    const m = String(v || "").match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/);
-    if (!m) return "";
-    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
-    return `${m[2]}/${m[3]}(${"일월화수목금토"[d.getUTCDay()]})${m[4] ? ` ${m[4]}:${m[5]}` : ""}`;
   };
 
   window.BellaNotice = N;
@@ -212,8 +224,8 @@
   }
   // 고른 글자 감싸기 · 줄 앞에 넣기
   function wrapSel(a, z) {
-    const ta = $("#nt-body"), s = ta.selectionStart, e = ta.selectionEnd, v = ta.value;
-    if (s === e) return say("먼저 본문에서 글자를 고르세요", true);
+    const ta = $(S.field || "#nt-body"), s = ta.selectionStart, e = ta.selectionEnd, v = ta.value;   // 마지막으로 누른 칸 (제목 · 본문)
+    if (s === e) return say("먼저 제목이나 본문에서 글자를 고르세요", true);
     ta.value = v.slice(0, s) + a + v.slice(s, e) + z + v.slice(e);
     ta.focus(); ta.setSelectionRange(s + a.length, e + a.length); say(""); paint();
   }
@@ -223,9 +235,14 @@
     else { const pre = s > 0 && v[s - 1] !== "\n" ? "\n" : ""; ta.value = v.slice(0, s) + pre + txt + "\n" + v.slice(s); const p = s + pre.length + txt.length + 1; ta.setSelectionRange(p, p); }
     ta.focus(); paint();
   }
-  function insertText(txt) {
-    const ta = $("#nt-body"), s = ta.selectionStart, e = ta.selectionEnd, v = ta.value;
-    ta.value = v.slice(0, s) + txt + v.slice(e); ta.focus(); ta.setSelectionRange(s + txt.length, s + txt.length); paint();
+  // 정렬: 줄마다 — 커서가 있는(고른) 줄 앞의 [가운데] · [오른쪽] 을 바꿈. 마지막으로 누른 칸(제목 · 본문)에
+  function setAlign(al) {
+    const ta = $(S.field || "#nt-body"), v = ta.value, tag = al === "left" ? "" : `[${al === "center" ? "가운데" : "오른쪽"}] `;
+    const s0 = ta.selectionStart, e0 = ta.selectionEnd;
+    const ls = v.lastIndexOf("\n", s0 - 1) + 1, le = (() => { const k = v.indexOf("\n", Math.max(e0 - (e0 > s0 && v[e0 - 1] === "\n" ? 1 : 0), s0)); return k < 0 ? v.length : k; })();
+    const out = v.slice(ls, le).split("\n").map((ln) => tag + N.splitAlign(ln)[1]).join("\n");
+    ta.value = v.slice(0, ls) + out + v.slice(le);
+    ta.focus(); ta.setSelectionRange(ls, ls + out.length); say(""); paint();
   }
   function wire() {
     ["#nt-title", "#nt-body", "#nt-message"].forEach((id) => ($(id).oninput = paint));
@@ -234,7 +251,10 @@
     $("#nt-lav").onclick = () => wrapSel("[라]", "[/라]");
     $("#nt-li").onclick = () => insertLine("• ");
     $("#nt-hr").onclick = () => insertLine("---");
-    $("#nt-when-add").onclick = () => { const t = N.fmtWhen($("#nt-when").value); if (!t) return say("날짜 · 시각을 먼저 고르세요", true); insertText(t); say(""); };
+    $("#nt-under").onclick = () => wrapSel("__", "__");
+    $("#nt-strike").onclick = () => wrapSel("~~", "~~");
+    document.querySelectorAll("[data-align]").forEach((b) => (b.onclick = () => setAlign(b.dataset.align)));
+    ["#nt-title", "#nt-body"].forEach((id) => $(id).addEventListener("focus", () => (S.field = id)));
     $("#nt-send").onclick = send;
   }
   async function send() {
