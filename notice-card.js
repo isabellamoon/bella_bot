@@ -30,6 +30,9 @@
   // 이어 쓰기 쪽 (12/16 사용자 "1280까진 늘어나되, 1280 초과하면 이어 쓰는 페이지가 바로 열리면 되잖아" · "따로 한장씩"):
   //   쪽마다 글 칸 1280 까지. 넘치면 다음 쪽 (같은 테마 · 같은 배경 · 같은 보드 너비, 벨라 · 장식 없이 글 칸만). 10쪽까지 (디스코드 한 메시지 10장)
   N.PAGE_H = 1280;
+  // 글 칸 좌우 고정 (12/16 사용자 "벨라 크기 좌우 안맞춰서 매번 제목이랑 본문 얼라인 위치 달라지는거도"): 보드 왼쪽 + 보드 폭 20% + 40 ~ 보드 오른쪽 − 70.
+  //   7테마 · 배경 4종 · 쪽마다 모두 같은 자리 → 테마를 바꾸거나 쪽을 넘겨도 줄 시작 · 줄바꿈이 그대로. 벨라가 보드 안으로 들어오는 폭은 보드 폭 20% 까지라 이 선을 안 넘음
+  N.textX0 = (board) => Math.round(board.x + board.w * 0.2 + N.PAD.gap);
   N.PAGES = 10;
   N.CONT = { t: 34, top: 70, left: 70, min: 240 };   // 이어 쓰기 쪽: 위 여백 · 보드 안 위 여백 · 왼쪽 여백 · 보드 최소 높이
   // 자리 계산 하나: bellaAsp = 벨라 그림 가로/세로 (없으면 0.55) · decoAsp · contentH = 글 칸 높이 · cont = 이어 쓰기 쪽
@@ -38,7 +41,7 @@
     if (cont) {   // 이어 쓰기 쪽: 보드 자리 · 너비는 1쪽과 같게, 벨라 · 장식 없음
       const C = N.CONT, ch = contentH || 0;
       const board = { x: M.l, y: C.t, w: W - M.l - M.r, h: Math.max(C.min, Math.ceil(ch + C.top + P.bottom)) };
-      const text = { x0: board.x + C.left, x1: board.x + board.w - P.right, top: board.y + C.top };
+      const text = { x0: N.textX0(board), x1: board.x + board.w - P.right, top: board.y + C.top };   // 1쪽과 같은 글 칸 좌우
       text.w = text.x1 - text.x0;
       return { W, H: C.t + board.h + M.b, board, bella: null, deco: null, text, inner: 0, cont: true, tooLong: ch > N.limit() };
     }
@@ -46,7 +49,7 @@
     const asp = bellaAsp > 0 ? bellaAsp : 0.55;
     let bh = N.BELLA_H, bw = bh * asp, inn = Math.min(bw * 0.5, board.w * 0.2);
     while (bw - inn > M.l - 8 && bh > 300) { bh -= 10; bw = bh * asp; inn = Math.min(bw * 0.5, board.w * 0.2); }   // 바깥 여백 안에 들게
-    const text = { x0: Math.round(board.x + inn + P.gap), x1: board.x + board.w - P.right };
+    const text = { x0: N.textX0(board), x1: board.x + board.w - P.right };   // 글 칸 좌우 = 테마와 상관없이 한 자리 (벨라 안쪽 끝은 이 선을 안 넘음)
     text.w = text.x1 - text.x0;
     const ch = contentH || 0, minH = bh - N.HEAD;
     board.h = Math.max(minH, Math.ceil(ch + P.top + P.bottom));
@@ -298,7 +301,8 @@
     card.innerHTML = `<div class="nt-stage"><canvas class="nt-bg" width="1600" height="900"></canvas><div class="nt-textbox">
         ${i === 0 ? `<div class="nt-tl" id="nt-title" contenteditable="true" spellcheck="false" data-ph="제목"></div>` : ""}
         <div class="nt-bd"${i === 0 ? ` id="nt-body"` : ""} contenteditable="true" spellcheck="false"${i === 0 ? ` data-ph="본문 입력"` : ""}></div></div></div>
-      ${i > 0 ? `<button type="button" class="nt-del" hidden>×</button>` : ""}`;
+      ${i > 0 ? `<button type="button" class="nt-del" hidden>×</button>` : ""}
+      <button type="button" class="nt-copy"${canCopy() ? "" : " hidden"}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>`;
     $("#nt-pages").appendChild(card);
     const pg = { i, card, stage: card.querySelector(".nt-stage"), cv: card.querySelector(".nt-bg"), box: card.querySelector(".nt-textbox"),
                  title: card.querySelector(".nt-tl"), body: card.querySelector(".nt-bd"), auto: !!auto, g: null };
@@ -306,6 +310,7 @@
     wireEd(pg.body); if (pg.title) wireEd(pg.title);
     const del = card.querySelector(".nt-del");
     if (del) del.onclick = () => removePage(pg);
+    card.querySelector(".nt-copy").onclick = () => copyPng(pg);
     $("#nt-add").hidden = S.pages.length >= N.PAGES;
     return pg;
   }
@@ -318,6 +323,8 @@
     $("#nt-add").hidden = S.pages.length >= N.PAGES;
     relayout();
   }
+  // 복사 (12/16 사용자 "네모 두개 겹친 버튼으로 각 그림 우하단에 트랜스퍼런트 오버레이 버튼"): 쪽마다 보드 우하단 · 화면에만 (그림엔 안 들어감)
+  const canCopy = () => !!(navigator.clipboard && window.ClipboardItem);
   const pageOf = (el) => S.pages.find((p) => p.card.contains(el)) || S.pages[0];
   const hasText = (pg) => !!((pg.title ? pg.title.textContent : "") + pg.body.textContent).trim() || !!pg.body.querySelector("hr");
   const contentH = (pg) => pg.box.offsetHeight;
@@ -531,7 +538,7 @@
     S.pages.forEach((pg) => { if (paintPage(pg)) long = true; });
     S.tooLong = long;
     $("#nt-long").hidden = !long;
-    $("#nt-send").disabled = long; $("#nt-save").disabled = long; $("#nt-copy").disabled = long;
+    $("#nt-send").disabled = long; $("#nt-save").disabled = long;
     const m = model(), low = N.colorsUsed(m).filter((c) => N.lowColor(c, S.paper));
     $("#nt-low").hidden = !low.length;
     try { sessionStorage.setItem("notice_draft", JSON.stringify({ model: m, mention: $("#nt-mention").value, theme: S.theme.id, paper: S.paper })); } catch (e) {}
@@ -545,6 +552,8 @@
     const k = Math.min(1, pg.card.clientWidth / N.W);
     pg.stage.style.transform = `scale(${k})`;
     pg.card.style.height = Math.ceil((pg.g ? pg.g.H : 900) * k) + "px";
+    const cp = pg.card.querySelector(".nt-copy");   // 복사 아이콘 = 보드 우하단 안쪽
+    if (cp && pg.g) { const B = pg.g.board; cp.style.right = ((N.W - B.x - B.w + 18) * k) + "px"; cp.style.top = ((B.y + B.h - 18) * k - 38) + "px"; }
     const add = $("#nt-add"), g = S.pages[0].g;   // [＋] = 보드 너비
     if (g) { add.style.marginLeft = (g.board.x / N.W * 100) + "%"; add.style.width = (g.board.w / N.W * 100) + "%"; }
   }
@@ -638,8 +647,7 @@
     $("#nt-add").onclick = () => { const pg = addPage(false); if (!pg) return; relayout(); pg.body.focus(); S.field = pg.body; };
     $("#nt-send").onclick = send;
     $("#nt-save").onclick = savePng;
-    $("#nt-copy").onclick = copyPng;
-    if (!(navigator.clipboard && window.ClipboardItem)) $("#nt-copy").hidden = true;   // 그림 복사를 못 하는 브라우저
+
   }
   function ready() {
     const m = model();
@@ -682,11 +690,10 @@
     }
     say("내려받았어요");
   }
-  // 복사 = 지금 쓰고 있는 쪽 한 장 (클립보드는 한 장씩)
-  async function copyPng() {
+  // 복사 = 그 쪽 한 장 (쪽마다 우하단 아이콘)
+  async function copyPng(pg) {
     if (!ready()) return;
     try {
-      const pg = S.field && document.contains(S.field) ? pageOf(S.field) : S.pages[0];
       const b = await toBlob(render(pg));
       await navigator.clipboard.write([new ClipboardItem({ "image/png": b })]);
       say(S.pages.length > 1 ? `${pg.i + 1}쪽 복사했어요` : "복사했어요");
