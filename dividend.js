@@ -141,19 +141,33 @@
     if (!W.tok && (me.union_view || me.trade)) await grpGet(v, W).catch(() => {});
   };
 
+  // 이 PC 가 64비트인지 32비트인지 (12/17 사용자 "그래야할듯 하군"): 브라우저 정보 먼저, 없으면 UA (Win64 · x64 · WOW64), 모르면 64
+  async function osBits() {
+    try {
+      const h = navigator.userAgentData && navigator.userAgentData.getHighEntropyValues ? await navigator.userAgentData.getHighEntropyValues(["architecture", "bitness"]) : null;
+      if (h && (h.bitness === "32" || h.bitness === "64")) return +h.bitness;
+    } catch (e) {}
+    const ua = navigator.userAgent || "";
+    if (/Win64|x64|WOW64|amd64|arm64|aarch64/i.test(ua)) return 64;
+    if (/Windows NT/i.test(ua)) return 32;
+    return 64;
+  }
   async function grpGet(v, W) {
     const b = await W.q(W.sb.rpc("div_grp_build", { gid: W.G() }));
     if (!b || !b.path) return;
-    const tag = (b.path.match(/-([am]\d+)\./) || [])[1] || b.path.split("/").pop();
-    v.insertAdjacentHTML("beforeend", `<div class="card"><div class="row"><button data-grp="${esc(b.path)}">Bella-GRP 받기 (${esc(tag)})</button>
+    const tag = (p) => (p.match(/-([am]\d+)(?:-x86)?\./) || [])[1] || p.split("/").pop();
+    // 64 · 32비트 (32비트 짝이 있을 때만 둘): 이 PC 에 맞는 쪽을 앞에 크게, 다른 쪽은 작게
+    const bits = await osBits(), b64 = [b.path, `Bella-GRP 받기 64비트 (${esc(tag(b.path))})`], b32 = b.path32 ? [b.path32, `Bella-GRP 받기 32비트 (${esc(tag(b.path32))})`] : null;
+    const [m, s] = b32 && bits === 32 ? [b32, b64] : [b64, b32];
+    v.insertAdjacentHTML("beforeend", `<div class="card"><div class="row"><button class="primary" data-grp="${esc(m[0])}">${m[1]}</button>${s ? ` <button class="ghost small" data-grp="${esc(s[0])}">${s[1]}</button>` : ""}
       <span class="muted small">Windows 10 · 11 (zip) · ${(Number(b.size) / 1048576).toFixed(1)}MB · 올린 날 ${esc((b.uploaded_at || "").slice(0, 10))}</span></div>
       <p class="muted small">받기 주소는 2분 동안만 열려요. 파일은 남에게 넘기지 마세요.</p></div>`);
-    v.querySelector("[data-grp]").onclick = async () => {
-      const name = b.path.split("/").pop();
-      const { data, error } = await W.sb.storage.from("vb-builds").createSignedUrl(b.path, 120, { download: name });
+    v.querySelectorAll("[data-grp]").forEach((btn) => (btn.onclick = async () => {
+      const p = btn.dataset.grp, name = p.split("/").pop();
+      const { data, error } = await W.sb.storage.from("vb-builds").createSignedUrl(p, 120, { download: name });
       if (error || !data || !data.signedUrl) { W.toast(`받기 실패: ${(error && error.message) || "권한이 없어요"}`, "red"); return; }
       location.href = data.signedUrl;
-    };
+    }));
   }
 
   // 보기만 하는 사람: 그린 뒤 입력은 잠그고, 쓰기 버튼 · 추가 줄(.ed-only)은 뺌 (열기 · 목록으로는 남김)

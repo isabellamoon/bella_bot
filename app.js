@@ -1898,7 +1898,27 @@ ${b.dataset.what}`)) return;
   // 파일은 Supabase Storage 비공개 버킷 'vb-builds' (공개 주소 없음). 받기 = 로그인 + 권한 → 2분짜리 서명 주소로 바로 내려받음.
   const VB_BUCKET = "vb-builds";
   const PLAT = { win: ["🖥️", "윈도우 앱", "Windows 10 · 11 (zip)"], mobile: ["📱", "모바일 앱", "안드로이드 10 이상 (apk)"] };
-  const buildTag = (path) => (path.match(/-((?:test-)?[am]\d+)\./) || [])[1] || path.split("/").pop();
+  const buildTag = (path) => (path.match(/-((?:test-)?[am]\d+)(?:-x86)?\./) || [])[1] || path.split("/").pop();
+  // 이 PC 가 64비트인지 32비트인지 (12/17 사용자 "그래야할듯 하군"): 브라우저 정보 먼저, 없으면 UA (Win64 · x64 · WOW64), 모르면 64
+  async function osBits() {
+    try {
+      const h = navigator.userAgentData && navigator.userAgentData.getHighEntropyValues ? await navigator.userAgentData.getHighEntropyValues(["architecture", "bitness"]) : null;
+      if (h && (h.bitness === "32" || h.bitness === "64")) return +h.bitness;
+    } catch (e) {}
+    const ua = navigator.userAgent || "";
+    if (/Win64|x64|WOW64|amd64|arm64|aarch64/i.test(ua)) return 64;
+    if (/Windows NT/i.test(ua)) return 32;
+    return 64;
+  }
+  // 64 · 32비트 받기 버튼 (32비트 짝이 있을 때만 둘): 이 PC 에 맞는 쪽을 크게(primary), 다른 쪽은 작게
+  function bitButtons(r, label, bits, big) {
+    const btn = (cls, path, bit) => `<button${cls ? ` class="${cls}"` : ""} data-get="${esc(path)}">${label} ${bit}비트 (${esc(buildTag(path))})</button>`;
+    const mainCls = big ? "primary" : "";
+    if (!r.path32) return btn(mainCls, r.path, 64);                        // 32비트 짝이 없는 판 = 64비트만
+    const [m, o] = bits === 32 ? [[r.path32, 32], [r.path, 64]] : [[r.path, 64], [r.path32, 32]];
+    return `${btn(mainCls, m[0], m[1])} ${btn("ghost small", o[0], o[1])}`;
+  }
+
   const mb = (n) => `${(n / 1048576).toFixed(1)}MB`;
   async function vbFetch(path) {
     const name = path.split("/").pop();
@@ -1912,7 +1932,7 @@ ${b.dataset.what}`)) return;
     let rows;
     try { rows = await q(sb.rpc("web_vb_download", { gid: G() })); }
     catch { box.innerHTML = `<p class="muted small">⚠️ 앱 받기 정보를 불러오지 못했어요. 새로고침해 주세요.</p>`; return; }
-    const by = Object.fromEntries((rows || []).map((r) => [r.platform, r]));
+    const by = Object.fromEntries((rows || []).map((r) => [r.platform, r])), bits = await osBits();
     const guide = { win: `<a href="vb-install.html" target="_blank" rel="noopener">윈도우 설치 안내</a>`,
                     mobile: `<a href="vb-install-mobile.html" target="_blank" rel="noopener">모바일 설치 안내</a>` };
     box.innerHTML = Object.entries(PLAT).map(([k, [ic, nm, os]]) => {
@@ -1921,7 +1941,7 @@ ${b.dataset.what}`)) return;
           <span class="muted small">🔒 받기 권한이 없어요 — 관리자에게 받기 권한을 켜 달라고 해 주세요.</span></div>`;
       if (!r) return `<div class="row" style="margin:8px 0"><b>${ic} ${nm}</b>
           <span class="muted small">아직 이 디스코드 서버에 내보낸 ${nm}이 없어요.</span></div>`;
-      return `<div class="row" style="margin:8px 0"><button class="primary" data-get="${esc(r.path)}">${ic} ${nm} 받기 (${esc(buildTag(r.path))})</button>
+      return `<div class="row" style="margin:8px 0">${k === "win" ? bitButtons(r, `${ic} ${nm} 받기`, bits, true) : `<button class="primary" data-get="${esc(r.path)}">${ic} ${nm} 받기 (${esc(buildTag(r.path))})</button>`}
           <span class="muted small">${os} · ${mb(r.size)} · 올린 날 ${fmtDate(r.uploaded_at)} · ${guide[k]}</span></div>
         ${k === "win" ? `<p class="muted small">받은 zip 을 풀어 윈도우 설치 안내대로 해 주세요.</p>`
           : `<p class="muted small">폰에서 받아 열어요. '출처를 알 수 없는 앱'은 설치할 때만 허용하고 끝나면 다시 꺼 주세요. 막히면 모바일 설치 안내를 봐 주세요. 로그인은 디스코드 <code>/벨라봇 인증</code> 코드로 해요 (PC 하나 · 폰 하나까지).</p>`}`;
@@ -1929,7 +1949,7 @@ ${b.dataset.what}`)) return;
     // PC 어드밴스판(베타용, 모바일은 Lite 하나): 베타 테스터(+ 봇 주인)에게만, 봇 주인이 올린 가장 최근 것 (SQL web_vb_adv)
     const adv = await q(sb.rpc("web_vb_adv")).catch(() => []);
     if (adv && adv.length) box.insertAdjacentHTML("beforeend", `<p class="muted small" style="margin-top:12px">🧪 베타 테스터 전용</p>` +
-      adv.map((r) => `<div class="row" style="margin:8px 0"><button data-get="${esc(r.path)}">🧪 PC 어드밴스판 받기 (${esc(buildTag(r.path))})</button>
+      adv.map((r) => `<div class="row" style="margin:8px 0">${bitButtons(r, "🧪 PC 어드밴스판 받기", bits, false)}
           <span class="muted small">${mb(r.size)} · 올린 날 ${fmtDate(r.uploaded_at)} · 시험 기능이 들어 있어요</span></div>`).join(""));
     box.querySelectorAll("[data-get]").forEach((b) => (b.onclick = () => vbFetch(b.dataset.get)));
   }
@@ -1937,7 +1957,7 @@ ${b.dataset.what}`)) return;
   async function vbBuilds(box, st, after) {
     if (!box) return;
     const list = await q(sb.rpc("web_vb_builds", { gid: G() })).catch(() => []);
-    const of = (k) => list.filter((b) => b.path.startsWith(k + "/"));
+    const of = (k) => list.filter((b) => b.path.startsWith(k + "/") && !/-x86\.[A-Za-z0-9]+$/.test(b.path));   // 32비트 짝(-x86)은 고르지 않음 — 64비트를 고르면 같이 따라감
     const cur = { win: st.vb_win_build || "", mobile: st.vb_mobile_build || "" };
     box.innerHTML = `<h2>📦 길드원에게 내보낼 앱</h2>
       <p class="muted small">고른 빌드만 길드원에게 보여요 (위 길드원 권한에서 윈도우 · 모바일 받기를 켠 경우). 관리자는 권한과 상관없이 받을 수 있어요.</p>
