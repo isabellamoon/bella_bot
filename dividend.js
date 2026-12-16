@@ -387,7 +387,7 @@
     }));
     $("#ds-pack").onclick = () => distPack(rpc, f.gp, f.week).catch((e) => window.BELLA_WEB.toast(e.message || String(e), true));
   }
-  // 묶음 그림 (설계 11번): 머리줄 띠 1번 + 줄 띠 10개를 세로로 이어 붙임, 마지막 장은 남은 개수만. 아래 꼬리 한 줄 = 길드 · 주 · 이 장 합계 · n/m장
+  // 묶음 그림 (설계 11번, 총괄 12/17): 머리줄 띠 1번 + 줄 띠 10개를 세로로 이어 붙임, 마지막 장은 남은 개수만. 꼬리줄 없음 (봇이 처음 DM 으로 보내는 묶음과 같은 모양)
   async function distPack(rpc, gp, week) {
     const p = await rpc("div_dist_pack", { gp, week });
     const rows = p.rows || [];
@@ -403,7 +403,7 @@
     const m = Math.ceil(rows.length / 10);
     for (let i = 0; i < m; i++) {
       const part = rows.slice(i * 10, i * 10 + 10), ims = strips.slice(i * 10, i * 10 + 10);
-      const hh = head ? hgt(head) : 0, foot = 44, H = hh + ims.reduce((a, im) => a + hgt(im), 0) + foot;
+      const hh = head ? hgt(head) : 0, H = hh + ims.reduce((a, im) => a + hgt(im), 0);
       const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
       const g = cv.getContext("2d");
       g.fillStyle = "#15110c"; g.fillRect(0, 0, W, H);
@@ -416,8 +416,6 @@
         else { g.fillStyle = "#f1e6d0"; g.fillText(`${r.item} · ${r.winner || ""} · ${won(r.price)}`, 16, y + h / 2); }
         y += h;
       });
-      g.fillStyle = "#f1e6d0";
-      g.fillText(`${gp} · ${wkLabel(week)} · 합계 ${won(part.reduce((a, r) => a + Number(r.price || 0), 0))} · ${i + 1}/${m}장`, 16, y + foot / 2);
       const blob = await new Promise((done) => cv.toBlob(done, "image/png"));
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob); a.download = `분배기록_${gp}_${week}_${i + 1}of${m}.png`;
