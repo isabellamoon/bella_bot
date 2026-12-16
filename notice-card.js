@@ -125,6 +125,7 @@
       [y + 36, y + 44, y + h - 46, y + h - 38].forEach((ly, i) => ctx.fillRect(x + 40, ly, w - 80, i % 3 === 0 ? 2 : 1));
     } else if (key === "note") {
       ctx.fillStyle = "#ffffff"; ctx.fillRect(x, y, w, h);
+      if (o.plain) return;
       const lh = o.lh || N.SIZE.body * N.SIZE.lh, top = o.bodyTop || y + N.PAD.top;   // (bodyTop = 본문 첫 줄 위)
       ctx.fillStyle = "#c9dcf2";   // 글 줄 간격과 맞춘 가로줄 (줄 아래)
       for (let ly = top + lh - 4; ly < y + h - 20; ly += lh) ctx.fillRect(x + 20, Math.round(ly), w - 40, 2);
@@ -143,7 +144,8 @@
     const g = o.g, B = g.board, F = N.FRAMECOL;
     ctx.clearRect(0, 0, g.W, g.H);
     ctx.save(); rr(ctx, B.x, B.y, B.w, B.h, 26); ctx.clip();
-    N.drawPaper(ctx, o.paper, B.x, B.y, B.w, B.h, { bodyTop: o.bodyTop, lh: o.lh, textX: g.text.x0 });
+    // 그림 쪽(글 칸 없음)은 노트 줄 없이 종이 바탕만 (12/17 총괄)
+    N.drawPaper(ctx, o.paper, B.x, B.y, B.w, B.h, { bodyTop: o.bodyTop, lh: o.lh, textX: g.text ? g.text.x0 : null, plain: !g.text });
     ctx.restore();
     ctx.save(); ctx.shadowColor = F.glow; ctx.shadowBlur = 34;
     rr(ctx, B.x + 14, B.y + 14, B.w - 28, B.h - 28, 18); ctx.strokeStyle = F.lav; ctx.lineWidth = 3; ctx.stroke(); ctx.restore();
@@ -727,8 +729,12 @@
     const k = Math.min(1, pg.card.clientWidth / N.W);
     pg.stage.style.transform = `scale(${k})`;
     pg.card.style.height = Math.ceil((pg.g ? pg.g.H : 900) * k) + "px";
-    const cp = pg.card.querySelector(".nt-copy");   // 복사 아이콘 = 보드 우하단 안쪽
-    if (cp && pg.g) { const B = pg.g.board; cp.style.right = ((N.W - B.x - B.w + 18) * k) + "px"; cp.style.top = ((B.y + B.h - 18) * k - 38) + "px"; }
+    if (pg.g) {   // 쪽 위 아이콘은 보드 안쪽 모서리에: 복사 = 우하단 · × = 우상단 · 손잡이 = 좌상단
+      const B = pg.g.board, at = (sel, css) => { const el = pg.card.querySelector(sel); if (el) Object.assign(el.style, css); };
+      at(".nt-copy", { left: "auto", right: ((N.W - B.x - B.w + 18) * k) + "px", top: ((B.y + B.h - 18) * k - 38) + "px" });
+      at(".nt-del", { left: "auto", right: ((N.W - B.x - B.w + 18) * k) + "px", top: ((B.y + 18) * k) + "px" });
+      at(".nt-grip", { left: ((B.x + 18) * k) + "px", top: ((B.y + 18) * k) + "px" });
+    }
     const add = $("#nt-adds"), g = S.pages[0].g;   // [＋본문추가] [＋그림삽입] = 보드 너비
     if (g) { add.style.marginLeft = (g.board.x / N.W * 100) + "%"; add.style.width = (g.board.w / N.W * 100) + "%"; }
   }
