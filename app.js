@@ -1954,6 +1954,7 @@ ${b.dataset.what}`)) return;
           <button class="ghost small" data-del="${esc(b.path)}">지우기</button></div>`).join("") || `<p class="muted small">올린 빌드 없음</p>`}</div></details>
       <details id="vb-upd"><summary><b>⟳ 자동 업데이트</b> <span class="muted small">(봇 주인만)</span></summary>
         <div class="row"><select id="vb-upd-app"><option value="pc">🖥️ PC</option><option value="pc-adv">🧪 PC 어드밴스판</option><option value="grp">💰 Bella-GRP</option></select>
+          <select id="vb-upd-tg"><option value="windows-x86_64">windows-x86_64</option><option value="windows-i686">windows-i686</option></select>
           <label class="small">설치 파일 <input type="file" id="vb-upd-f" accept=".exe"></label>
           <label class="small">.sig <input type="file" id="vb-upd-sig" accept=".sig"></label></div>
         <div class="row"><input id="vb-upd-ver" placeholder="버전" size="22"><input id="vb-upd-notes" placeholder="메모" style="flex:1"><button id="vb-upd-go">올리기</button></div>
@@ -1997,7 +1998,7 @@ ${b.dataset.what}`)) return;
     const APP = { pc: "🖥️ PC", "pc-adv": "🧪 PC 어드밴스판", grp: "💰 Bella-GRP" };
     const draw = async () => {
       const rows = await q(sb.rpc("web_vb_releases")).catch(() => []);
-      list.innerHTML = rows.map((r) => `<div>${APP[r.app] || esc(r.app)} <b>${esc(r.version)}</b> <span class="muted small">${fmtDate(r.pub_date)}${r.notes ? ` · ${esc(r.notes)}` : ""}</span>
+      list.innerHTML = rows.map((r) => `<div>${APP[r.app] || esc(r.app)} <b>${esc(r.version)}</b> <span class="muted small">${esc(r.target)}</span> <span class="muted small">${fmtDate(r.pub_date)}${r.notes ? ` · ${esc(r.notes)}` : ""}</span>
           ${r.enabled ? `<button class="ghost small" data-rel-off="${r.id}">내리기</button>` : `<span class="badge off">내림</span> <button class="ghost small" data-rel-on="${r.id}">다시 켜기</button>`}
           ${r.force ? `<span class="badge">강제</span> <button class="ghost small" data-force-off="${r.id}">강제 끄기</button>` : `<button class="ghost small" data-force-on="${r.id}">강제 켜기</button>`}</div>`).join("")
         || `<p class="muted small">올린 판 없음</p>`;
@@ -2021,7 +2022,7 @@ ${b.dataset.what}`)) return;
     draw();
     const go = box.querySelector("#vb-upd-go");
     go.onclick = async () => {
-      const app = box.querySelector("#vb-upd-app").value, f = box.querySelector("#vb-upd-f").files[0], sf = box.querySelector("#vb-upd-sig").files[0];
+      const app = box.querySelector("#vb-upd-app").value, tg = box.querySelector("#vb-upd-tg").value, f = box.querySelector("#vb-upd-f").files[0], sf = box.querySelector("#vb-upd-sig").files[0];
       const ver = box.querySelector("#vb-upd-ver").value.trim().replace(/^v/i, ""), notes = box.querySelector("#vb-upd-notes").value.trim();
       if (!f || !sf) return toast("설치 파일과 .sig 를 골라 주세요", "red");
       if (!f.name.toLowerCase().endsWith(".exe")) return toast("설치 파일은 .exe 예요", "red");
@@ -2029,14 +2030,14 @@ ${b.dataset.what}`)) return;
       if (!/^[0-9A-Za-z][0-9A-Za-z.+\-]{0,63}$/.test(ver)) return toast("버전을 넣어 주세요 (빌드 태그 전체, v 없이)", "red");
       const sig = (await sf.text()).trim();
       if (!sig) return toast(".sig 가 비었어요", "red");
-      const path = `upd/${app}/${f.name}`;
+      const path = `upd/${app}/${tg}/${f.name}`;   // 64 · 32비트 설치 파일 이름이 같아도 겹치지 않게
       go.disabled = true; go.textContent = "올리는 중…";
       const done = () => { go.disabled = false; go.textContent = "올리기"; };
       const { error } = await sb.storage.from(VB_BUCKET).upload(path, f, { upsert: false, contentType: "application/vnd.microsoft.portable-executable" });
       if (error) { done(); return toast(`올리기 실패: ${error.message}`, "red"); }
-      try { await q(sb.rpc("web_vb_release_add", { app_: app, version_: ver, path_: path, sig, notes_: notes })); }
+      try { await q(sb.rpc("web_vb_release_add", { app_: app, version_: ver, path_: path, sig, notes_: notes, target_: tg })); }
       catch (e) { await sb.storage.from(VB_BUCKET).remove([path]); done(); return; }   // 판 정보가 안 들어가면 파일도 지움 (q 가 오류를 띄움)
-      done(); toast(`${APP[app]} ${ver} 올렸어요 (꺼진 채로)`);
+      done(); toast(`${APP[app]} ${ver} ${tg} 올렸어요 (꺼진 채로)`);
       ["#vb-upd-f", "#vb-upd-sig", "#vb-upd-ver", "#vb-upd-notes"].forEach((id) => (box.querySelector(id).value = ""));
       draw();
     };
