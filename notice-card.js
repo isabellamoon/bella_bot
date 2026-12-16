@@ -23,7 +23,10 @@
   N.FONT = "'Pretendard Variable','Pretendard','Noto Sans KR','Malgun Gothic','Apple SD Gothic Neo',sans-serif";
   N.SIZE = { title: 76, body: 44, lh: 1.5, tlh: 1.3, min: 0.6 };
   N.FRAMECOL = { gold: "#d9b25f", lav: "#a78bfa", glow: "rgba(167,139,250,.75)", line: "#e6c36a" };
-  N.limit = () => N.BELLA_H * 2 - N.PAD.top - N.PAD.bottom;   // 글이 이보다 높으면 글자 줄임 → 그래도 넘치면 너무 긺
+  // 자동 글자 줄이기 없음 (12/16 사용자 "글이 길어서 자동으로 줄일 일이 있냐?") — 글이 길면 보드만 위로 늘어남.
+  //   그림 높이가 브라우저 캔버스 한계를 넘을 때만 너무 긺 (N.MAX_H)
+  N.MAX_H = 16000;
+  N.limit = () => N.MAX_H - N.MARGIN.t - N.MARGIN.b - N.PAD.top - N.PAD.bottom;
   // 자리 계산 하나: bellaAsp = 벨라 그림 가로/세로 (없으면 0.55) · decoAsp · contentH = 글 칸 높이
   N.geom = function (bellaAsp, contentH, decoAsp) {
     const M = N.MARGIN, P = N.PAD, W = N.W;
@@ -151,8 +154,17 @@
   // ---------- 편집 칸(DOM) → 내부 형식 (기록용). node 시험용으로 nodeType · nodeName · childNodes · style · getAttribute 만 씀 ----------
   const BLOCK = /^(DIV|P|LI|UL|OL|H[1-6]|BLOCKQUOTE|PRE|SECTION)$/;
   const styleOf = (el) => (el && el.style) || {};
+  // 글자 크기 단계 (12/16 사용자 "2" = 가- · 가+ 한 단계씩): 기본(1) 의 배수. 칸에는 <span data-z="배수" style="font-size:calc(var(--bp|--tp) * 배수)">
+  N.ZSTEPS = [0.6, 0.75, 0.88, 1, 1.15, 1.3, 1.5, 1.75, 2];
+  N.zStep = (z, dir) => {
+    const L = N.ZSTEPS; let i = 0;
+    L.forEach((v, k) => { if (Math.abs(v - (z || 1)) < Math.abs(L[i] - (z || 1))) i = k; });
+    return L[Math.max(0, Math.min(L.length - 1, i + dir))];
+  };
   N.fmtOf = function (node, f) {   // 요소 하나가 더하는 모양
     const tag = String(node.nodeName || "").toUpperCase(), st = styleOf(node), g = { ...f };
+    const z = node.getAttribute && parseFloat(node.getAttribute("data-z"));
+    if (z > 0) g.z = z;
     if (tag === "B" || tag === "STRONG" || /^(bold|[6-9]00)$/.test(String(st.fontWeight || ""))) g.b = true;
     if (String(st.fontWeight || "") === "normal") g.b = false;
     if (tag === "U" || tag === "INS") g.u = true;
@@ -177,7 +189,7 @@
         const t = (node.nodeValue || "").replace(/ /g, " ").replace(/[\r\n]+/g, "");
         if (!t) return;
         if (!cur) start(align);
-        cur.runs.push({ t, b: !!f.b, u: !!f.u, s: !!f.s, c: f.c || null });
+        cur.runs.push({ t, b: !!f.b, u: !!f.u, s: !!f.s, c: f.c || null, ...(f.z && f.z !== 1 ? { z: f.z } : {}) });
         return;
       }
       if (node.nodeType !== 1) return;
@@ -190,7 +202,7 @@
       if (isBlock) { if (!cur && !(node.childNodes || []).length) start(al); endLine(); }
     }
     (root.childNodes || []).forEach((ch) => walk(ch, {}, alignOf(root) || "left"));
-    const merge = (runs) => runs.reduce((a, k) => { const p = a[a.length - 1]; if (p && p.b === k.b && p.u === k.u && p.s === k.s && p.c === k.c) p.t += k.t; else a.push({ ...k }); return a; }, []);
+    const merge = (runs) => runs.reduce((a, k) => { const p = a[a.length - 1]; if (p && p.b === k.b && p.u === k.u && p.s === k.s && p.c === k.c && (p.z || 1) === (k.z || 1)) p.t += k.t; else a.push({ ...k }); return a; }, []);
     return lines.map((ln) => {
       if (ln.hr) return { type: "hr" };
       const runs = merge(ln.runs), text = runs.map((r) => r.t).join("");
@@ -212,14 +224,15 @@
   };
   N.colorsUsed = (m) => [...new Set([...(m.title ? m.title.runs : []), ...(m.blocks || []).flatMap((b) => b.runs || [])].map((r) => r.c).filter(Boolean))];
   const escH = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const runHtml = (r) => {
+  const runHtml = (r, v) => {
     let h = escH(r.t);
+    if (r.z && r.z !== 1) h = `<span data-z="${+r.z}" style="font-size:calc(var(${v || "--bp"}) * ${+r.z})">${h}</span>`;
     if (r.c && N.hex(r.c)) h = `<font color="${N.hex(r.c)}">${h}</font>`;
     if (r.s) h = `<strike>${h}</strike>`; if (r.u) h = `<u>${h}</u>`; if (r.b) h = `<b>${h}</b>`;
     return h;
   };
   N.toHtml = (blocks) => (blocks || []).map((b) => b.type === "hr" ? "<hr>" : b.type === "gap" ? "<div><br></div>"
-    : `<div${b.align && b.align !== "left" ? ` style="text-align:${b.align}"` : ""}>${b.type === "li" ? "• " : ""}${b.runs.map(runHtml).join("")}</div>`).join("");
+    : `<div${b.align && b.align !== "left" ? ` style="text-align:${b.align}"` : ""}>${b.type === "li" ? "• " : ""}${b.runs.map((r) => runHtml(r, b.v)).join("")}</div>`).join("");
 
   window.BellaNotice = N;
   if (typeof document === "undefined" || !document.getElementById || !document.getElementById("nt-app")) return;   // 시험(node)에선 위 함수만
@@ -322,6 +335,29 @@
     }
     say(""); saveSel(); relayout();
   }
+  // 가- · 가+ : 고른 글자만 한 단계씩. 섞여 있으면 고른 곳 첫 글자 크기 기준
+  function resize(dir) {
+    const ed = useSel(), sel = window.getSelection();
+    if (!sel || sel.isCollapsed) { say("글자를 먼저 고르세요", true); return; }
+    let a = sel.getRangeAt(0).startContainer; if (a.nodeType === 3) a = a.parentElement;
+    const zEl = a.closest("[data-z]"), cur = zEl && ed.contains(zEl) ? parseFloat(zEl.dataset.z) : 1, z = N.zStep(cur, dir);
+    const v = ed.id === "nt-title" ? "--tp" : "--bp";
+    try { document.execCommand("fontSize", false, "7"); } catch (e) { return; }
+    const made = [];
+    ed.querySelectorAll('font[size="7"]').forEach((f) => {
+      f.querySelectorAll("[data-z]").forEach((x) => { while (x.firstChild) x.parentNode.insertBefore(x.firstChild, x); x.remove(); });   // 안쪽 크기 표시 걷어냄 (겹침 없게)
+      const sp = document.createElement("span");
+      if (f.getAttribute("color")) sp.style.color = f.getAttribute("color");
+      if (z !== 1) { sp.dataset.z = String(z); sp.style.fontSize = `calc(var(${v}) * ${z})`; }
+      while (f.firstChild) sp.appendChild(f.firstChild);
+      f.replaceWith(sp); made.push(sp);
+    });
+    // 크기 1(기본) 로 돌아온 조각은 바깥 크기 표시에서도 빼냄
+    made.forEach((sp) => { const o = sp.parentElement && sp.parentElement.closest("[data-z]"); if (o && ed.contains(o) && z === 1) { sp.dataset.z = "1"; sp.style.fontSize = `var(${v})`; } });
+    if (made.length) { const r = document.createRange(); r.setStartBefore(made[0]); r.setEndAfter(made[made.length - 1]); sel.removeAllRanges(); sel.addRange(r); }
+    say(""); saveSel(); relayout();
+  }
+
   // ---------- 기호: 줄 = 본문 칸의 맨 위 블록 (맨 위 글자는 <div> 로 싸서 줄로 만듦) ----------
   function lines(ed) {
     let run = [];
@@ -397,9 +433,7 @@
     const P = N.paper(S.paper), box = geom(0).text, text = $("#nt-text"), stage = $("#nt-stage");
     stage.style.setProperty("--ink", P.text); stage.style.setProperty("--ink-title", P.title);
     text.style.left = box.x0 + "px"; text.style.width = box.w + "px";
-    let s = 1; setSize(s);
-    while (text.offsetHeight > N.limit() && s > N.SIZE.min + 1e-9) { s = Math.max(N.SIZE.min, +(s - 0.05).toFixed(2)); setSize(s); }
-    S.scale = s;
+    setSize(1); S.scale = 1;
     const L = geom(text.offsetHeight);
     S.g = L; S.tooLong = L.tooLong;
     text.style.top = L.text.top + "px";
@@ -469,7 +503,7 @@
     try {
       const d = JSON.parse(sessionStorage.getItem("notice_draft") || "null");
       if (!d || !d.model) return;
-      $("#nt-title").innerHTML = N.toHtml([{ type: "p", align: d.model.title.align, runs: d.model.title.runs }]);
+      $("#nt-title").innerHTML = N.toHtml([{ type: "p", align: d.model.title.align, runs: d.model.title.runs, v: "--tp" }]);
       $("#nt-body").innerHTML = N.toHtml(d.model.blocks);
       S.mention = d.mention || "";
       const t = S.themes.find((x) => x.id === d.theme); if (t) S.theme = t;
@@ -494,6 +528,8 @@
     $("#nt-bold").onclick = () => cmd("bold");
     $("#nt-under").onclick = () => cmd("underline");
     $("#nt-strike").onclick = () => cmd("strikeThrough");
+    $("#nt-smaller").onclick = () => resize(-1);
+    $("#nt-bigger").onclick = () => resize(1);
     $("#nt-marks").innerHTML = N.MARKS.map((k) => `<button type="button" data-mark="${esc(k)}">${esc(k)}</button>`).join("");
     keepSel($("#nt-marks"));
     $("#nt-mark").onclick = () => { const p = $("#nt-marks"); p.hidden = !p.hidden; };
