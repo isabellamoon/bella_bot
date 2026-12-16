@@ -9,7 +9,7 @@
   <title>공지 카드 — 버추얼 벨라</title>
   <!-- 글꼴: Pretendard 웹폰트 (무료 공개, OFL) — 어느 기기에서 써도 같은 글꼴로 카드가 그려지게 -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-  <link rel="stylesheet" href="style.css?v=202612162326">
+  <link rel="stylesheet" href="style.css?v=202612162328">
   <style>
     /* 왼쪽 = 두 줄 메뉴, 오른쪽 = 카드 그 자체 (카드 글 자리에 바로 씀). 모바일은 메뉴 위 · 카드 아래 */
     .nt-wrap { max-width: 1500px; margin: 0 auto; padding: 16px; }
@@ -24,6 +24,11 @@
     .nt-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .nt-sw { width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 2px solid var(--line); cursor: pointer; }
     .nt-plus, .nt-reset { width: auto; min-width: 26px; padding: 0 8px; border-radius: 13px; background: transparent; color: inherit; }
+    .nt-ic { min-width: 32px; height: 30px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; font-size: 16px; }
+    .nt-dd { position: relative; display: inline-block; }
+    #nt-marks { position: absolute; z-index: 5; left: 0; top: 100%; margin-top: 4px; display: grid; grid-template-columns: repeat(3, 40px); gap: 4px; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+    #nt-marks[hidden] { display: none; }
+    #nt-marks button { height: 30px; padding: 0; }
     .nt-sep { display: inline-block; width: 1px; height: 22px; background: var(--line); margin: 0 4px; }
     #nt-free { display: inline-flex; gap: 4px; align-items: center; }
     #nt-free input[type=color] { width: 34px; height: 28px; padding: 0; border: 0; background: none; }
@@ -61,27 +66,27 @@
           <div class="nt-row">
             <div class="nt-pair">
               <label><span class="nt-lab">테마</span><select id="nt-theme"></select></label>
-              <label><span class="nt-lab">종이</span><select id="nt-paper"></select></label>
+              <label><span class="nt-lab">배경</span><select id="nt-paper"></select></label>
             </div>
             <div class="nt-tools">
-              <button type="button" id="nt-bold"><b>굵게</b></button>
-              <button type="button" id="nt-under"><u>밑줄</u></button>
-              <button type="button" id="nt-strike"><s>취소선</s></button>
+              <button type="button" class="nt-ic" id="nt-bold"><b>B</b></button>
+              <button type="button" class="nt-ic" id="nt-under"><u>U</u></button>
+              <button type="button" class="nt-ic" id="nt-strike"><s>S</s></button>
               <span class="nt-sep"></span>
-              <button type="button" data-align="left" title="왼쪽 정렬">왼쪽</button><button type="button" data-align="center" title="가운데 정렬">가운데</button><button type="button" data-align="right" title="오른쪽 정렬">오른쪽</button>
+              <button type="button" class="nt-ic" data-align="left"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><rect x="1" y="2" width="14" height="2" rx="1"/><rect x="1" y="6" width="9" height="2" rx="1"/><rect x="1" y="10" width="14" height="2" rx="1"/><rect x="1" y="14" width="9" height="2" rx="1"/></svg></button><button type="button" class="nt-ic" data-align="center"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><rect x="1" y="2" width="14" height="2" rx="1"/><rect x="3.5" y="6" width="9" height="2" rx="1"/><rect x="1" y="10" width="14" height="2" rx="1"/><rect x="3.5" y="14" width="9" height="2" rx="1"/></svg></button><button type="button" class="nt-ic" data-align="right"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><rect x="1" y="2" width="14" height="2" rx="1"/><rect x="6" y="6" width="9" height="2" rx="1"/><rect x="1" y="10" width="14" height="2" rx="1"/><rect x="6" y="14" width="9" height="2" rx="1"/></svg></button>
               <span class="nt-sep"></span>
-              <button type="button" id="nt-li">• 목록</button>
-              <button type="button" id="nt-hr">― 구분선</button>
+              <span class="nt-dd"><button type="button" id="nt-mark">기호 ▾</button><span id="nt-marks" hidden></span></span>
+              <button type="button" id="nt-hr">-구분선-</button>
             </div>
           </div>
           <div class="nt-row">
-            <span class="nt-lab">색 <b id="nt-low" hidden title="종이와 비슷한 색">!</b></span>
+            <span class="nt-lab">폰트색상 <b id="nt-low" hidden>!</b></span>
             <div class="nt-tools" id="nt-pal"></div>
             <div class="nt-pair">
               <label><span class="nt-lab">멘션</span><select id="nt-mention"></select></label>
-              <label><span class="nt-lab">올릴 곳</span><select id="nt-ch"></select></label>
+              <label><span class="nt-lab">배포 채널</span><select id="nt-ch"></select></label>
             </div>
-            <p style="margin-top:12px"><button type="button" class="primary" id="nt-send">올리기</button> <span id="nt-long" hidden>글이 너무 길어요</span></p>
+            <p style="margin-top:12px"><button type="button" class="primary" id="nt-send">전송</button> <span id="nt-long" hidden>글이 너무 길어요</span></p>
             <p class="nt-tools"><button type="button" id="nt-save">⤓ 내려받기</button><button type="button" id="nt-copy">⧉ 복사</button></p>
             <p id="nt-msg"></p>
             <div id="nt-posts"></div>
@@ -102,7 +107,7 @@
     </section>
   </main>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.min.js"></script>
-  <script src="config.js?v=202612162326"></script>
-  <script src="notice-card.js?v=202612162326"></script>
+  <script src="config.js?v=202612162328"></script>
+  <script src="notice-card.js?v=202612162328"></script>
 </body>
 </html>

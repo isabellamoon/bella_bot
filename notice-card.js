@@ -66,14 +66,20 @@
   // 팔레트 8색 (어두운 종이용 · 밝은 종이용 — 금이 흐려 안 보이지 않게 진한 쪽)
   N.PALETTE_DARK = [["금", "#e6c36a"], ["라벤더", "#c4b5fd"], ["흰색", "#ffffff"], ["빨강", "#ff6b6b"], ["초록", "#6ee7a0"], ["하늘", "#7dd3fc"], ["분홍", "#f9a8d4"], ["회색", "#b8b8c8"]];
   N.PALETTE_LIGHT = [["금", "#8a5d00"], ["라벤더", "#5b3fb5"], ["검정", "#111111"], ["빨강", "#c62828"], ["초록", "#2e7d32"], ["하늘", "#0369a1"], ["분홍", "#be185d"], ["회색", "#555555"]];
-  N.THEME_ACCENT = { "크리스마스": "#ff5a5f", "신년인사": "#ff9e6d", "전투의 함성": "#ff7a45", "5월의 신부": "#ffc6dd", "침묵의 미덕": "#a9b8ff", "집결나팔": "#ffbf5a", "독립투사": "#ff7eb6" };
-  N.accentOf = (theme, paperKey) => {
-    let c = N.hex((theme && theme.style && theme.style.accent) || (theme && N.THEME_ACCENT[theme.name]) || "#e6c36a");
-    const P = N.paper(paperKey);
-    for (let t = 0.35; N.contrast(c, P.bg) < 4.5 && t <= 0.9; t += 0.1) c = N.mix(c, P.light ? "#000000" : "#ffffff", 0.25);   // 종이에서 읽히게
-    return c;
+  N.paletteFor = (paperKey) => (N.paper(paperKey).light ? N.PALETTE_LIGHT : N.PALETTE_DARK);   // 8색 (12/16 사용자: 맨 앞 테마 색 칸 뺌)
+  // 기호 (12/16 사용자 "목록 아니고 기호로 하고 머릿기호나 번호종류 각 3개정도씩"): 머리기호 • ◦ ▪ · 번호 1. ① 가. (줄마다 자동으로 늘어남)
+  N.MARKS = ["•", "◦", "▪", "1.", "①", "가."];
+  const GA = "가나다라마바사아자차카타파하";
+  N.marker = (kind, i) => kind === "1." ? `${i + 1}.` : kind === "①" ? (i < 20 ? String.fromCharCode(0x2460 + i) : `${i + 1}.`) : kind === "가." ? (i < GA.length ? `${GA[i]}.` : `${i + 1}.`) : kind;
+  // 줄 앞 기호 읽기 → { kind, i, len(기호 + 띄어쓰기 길이) } 또는 null
+  N.parseMarker = function (text) {
+    const t = String(text || ""); let m;
+    if ((m = t.match(/^([•◦▪])\s/))) return { kind: m[1], i: 0, len: m[0].length };
+    if ((m = t.match(/^(\d{1,3})\.\s/))) return { kind: "1.", i: +m[1] - 1, len: m[0].length };
+    if ((m = t.match(/^([\u2460-\u2473])\s/))) return { kind: "①", i: m[1].charCodeAt(0) - 0x2460, len: m[0].length };
+    if ((m = t.match(/^([가-하])\.\s/)) && GA.includes(m[1])) return { kind: "가.", i: GA.indexOf(m[1]), len: m[0].length };
+    return null;
   };
-  N.paletteFor = (theme, paperKey) => [["테마 색", N.accentOf(theme, paperKey)], ...(N.paper(paperKey).light ? N.PALETTE_LIGHT : N.PALETTE_DARK)];
   N.lowColor = (c, paperKey) => !!c && !!N.hex(c) && N.contrast(c, N.paper(paperKey).bg) < 3;   // 바탕에 잘 안 보임 (안내만)
 
   // ---------- 종이 그리기 (rect 안). 같은 seed = 같은 무늬 → 미리보기 = 올리는 그림 ----------
@@ -189,8 +195,8 @@
       if (ln.hr) return { type: "hr" };
       const runs = merge(ln.runs), text = runs.map((r) => r.t).join("");
       if (!text.trim()) return { type: "gap" };
-      if (/^\s*[•·]\s?/.test(text)) {
-        let cut = text.match(/^\s*[•·]\s?/)[0].length;
+      if (/^\s*[•◦▪·]\s?/.test(text)) {
+        let cut = text.match(/^\s*[•◦▪·]\s?/)[0].length;
         const rest = [];
         runs.forEach((r) => { if (cut >= r.t.length) { cut -= r.t.length; return; } rest.push({ ...r, t: r.t.slice(cut) }); cut = 0; });
         return { type: "li", align: ln.align, runs: rest };
@@ -261,7 +267,7 @@
   function drawMenus() {
     $("#nt-theme").innerHTML = S.themes.map((t) => `<option value="${t.id}" ${t === S.theme ? "selected" : ""}>${esc(t.name)}${t.id === S.info.default_theme ? " (기본)" : ""}</option>`).join("");
     $("#nt-paper").innerHTML = Object.entries(N.PAPERS).map(([k, p]) => `<option value="${k}" ${k === S.paper ? "selected" : ""}>${esc(p.name)}</option>`).join("");
-    // 올릴 곳: 봇이 넘긴 공지 후보. 없으면 공지사항 채널 (봇이 있으면 그것, 없으면 만듦)
+    // 배포 채널: 봇이 넘긴 공지 후보. 없으면 공지사항 채널 (봇이 있으면 그것, 없으면 만듦)
     const L = S.info.channels || [];
     $("#nt-ch").innerHTML = L.length ? L.map((c) => `<option value="${esc(c.id)}" ${c.is_default ? "selected" : ""}>#${esc(c.name)}</option>`).join("") : `<option value="">#공지사항</option>`;
     // 멘션 (12/16 사용자 "함께 보낼 글은 … 필요 없어 … 그냥 차라리 멘션 대상 입력. 메뉴로 고정"): 없음 · @everyone · @here · 봇이 넘긴 역할
@@ -270,18 +276,22 @@
     drawPalette();
   }
   function drawPalette() {
-    const sw = ([n, c]) => `<button type="button" class="nt-sw" data-c="${esc(c)}" title="${esc(n)} ${esc(c)}" style="background:${esc(c)}"></button>`;
-    const pal = N.paletteFor(S.theme, S.paper);
-    $("#nt-pal").innerHTML = sw(pal[0]) + `<span class="nt-sep"></span>` + pal.slice(1).map(sw).join("")
-      + `<button type="button" class="nt-sw nt-plus" id="nt-free-btn" title="자유 색">＋</button>
-         <button type="button" class="nt-sw nt-reset" data-c="" title="종이의 기본 글자색">기본</button>
-         <span id="nt-free" hidden><input type="color" id="nt-free-pick" value="${esc(S.free)}"><input type="text" id="nt-free-hex" value="${esc(S.free)}" maxlength="7" placeholder="#RRGGBB" spellcheck="false"><button type="button" id="nt-free-ok">적용</button></span>`;
+    const sw = ([n, c]) => `<button type="button" class="nt-sw" data-c="${esc(c)}" title="${esc(n)}" style="background:${esc(c)}"></button>`;
+    $("#nt-pal").innerHTML = N.paletteFor(S.paper).map(sw).join("")
+      + `<button type="button" class="nt-sw nt-plus" id="nt-free-btn">＋</button>
+         <button type="button" class="nt-sw nt-reset" data-c="">기본</button>
+         <span id="nt-free" hidden><input type="color" id="nt-free-pick" value="${esc(S.free)}"><input type="text" id="nt-free-hex" value="${esc(S.free)}" maxlength="7" placeholder="#RRGGBB" spellcheck="false"></span>`;
     keepSel($("#nt-pal"));
     document.querySelectorAll(".nt-sw[data-c]").forEach((b) => (b.onclick = () => color(b.dataset.c)));
     $("#nt-free-btn").onclick = () => { const f = $("#nt-free"); f.hidden = !f.hidden; };
-    $("#nt-free-pick").oninput = (e) => { S.free = e.target.value; $("#nt-free-hex").value = S.free; };
-    $("#nt-free-hex").oninput = (e) => { const h = N.hex(e.target.value); if (h) { S.free = h; $("#nt-free-pick").value = h; } };
-    $("#nt-free-ok").onclick = () => { const h = N.hex($("#nt-free-hex").value); if (!h) return say("#RRGGBB", true); S.free = h; color(h); };
+    // 자유 색: 고르는 순간 · 헥스 입력 후 Enter 로 바로 적용 (12/16 사용자: [칠하기] 버튼 없앰)
+    $("#nt-free-pick").oninput = (e) => { S.free = e.target.value; $("#nt-free-hex").value = S.free; color(S.free, true); };
+    $("#nt-free-hex").onkeydown = (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      const h = N.hex(e.target.value); if (!h) return say("#RRGGBB", true);
+      S.free = h; $("#nt-free-pick").value = h; color(h);
+    };
   }
 
   // ---------- 고른 글자 기억 · 꾸미기 ----------
@@ -300,10 +310,10 @@
   }
   const keepSel = (box) => box.querySelectorAll("button").forEach((b) => b.addEventListener("mousedown", (e) => e.preventDefault()));
   function cmd(name, val) { useSel(); try { document.execCommand(name, false, val); } catch (e) {} saveSel(); relayout(); }
-  function color(c) {
+  function color(c, quiet) {
     useSel();
     const sel = window.getSelection();
-    if (!sel || sel.isCollapsed) { say("글자를 먼저 고르세요", true); return; }
+    if (!sel || sel.isCollapsed) { if (!quiet) say("글자를 먼저 고르세요", true); return; }
     try { document.execCommand("foreColor", false, c || "#000001"); } catch (e) {}
     if (!c) {   // 기본 글자색 = 종이 색 따름: 고른 곳의 색 표시를 걷어냄
       (S.field || $("#nt-body")).querySelectorAll("font[color], span[style]").forEach((el) => {
@@ -312,18 +322,70 @@
     }
     say(""); saveSel(); relayout();
   }
-  function toggleList() {
-    const ed = useSel(), sel = window.getSelection();
+  // ---------- 기호: 줄 = 본문 칸의 맨 위 블록 (맨 위 글자는 <div> 로 싸서 줄로 만듦) ----------
+  function lines(ed) {
+    let run = [];
+    const wrap = () => { if (!run.length) return; const d = document.createElement("div"); ed.insertBefore(d, run[0]); run.forEach((n) => d.appendChild(n)); run = []; };
+    [...ed.childNodes].forEach((n) => { if (n.nodeType === 3 || (n.nodeType === 1 && !/^(DIV|P|HR|UL|OL|H[1-6]|BLOCKQUOTE)$/.test(n.nodeName))) run.push(n); else wrap(); });
+    wrap();
+    return [...ed.children];
+  }
+  const firstText = (el) => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); return w.nextNode(); };
+  const lineText = (el) => (el.textContent || "").replace(/\u00a0/g, " ");
+  function setMark(el, mk) {   // 줄 앞 기호 바꾸기 (mk = '' 면 빼기)
+    const t = firstText(el), pm = N.parseMarker(lineText(el));
+    if (t) {
+      let v = t.nodeValue.replace(/\u00a0/g, " ");
+      if (pm && v.length >= pm.len) v = v.slice(pm.len);
+      t.nodeValue = (mk ? mk + " " : "") + v;
+    } else if (mk) el.insertBefore(document.createTextNode(mk + " "), el.firstChild && el.firstChild.nodeName === "BR" ? el.firstChild : el.firstChild);
+  }
+  function applyMark(kind) {
+    $("#nt-marks").hidden = true;
+    const ed = $("#nt-body"); S.field = ed; useSel();
+    const sel = window.getSelection(), L = lines(ed).filter((x) => x.nodeName !== "HR");
+    if (!L.length) { ed.innerHTML = "<div><br></div>"; return applyMark(kind); }
+    const rg = sel.rangeCount ? sel.getRangeAt(0) : null;
+    let pick = rg ? L.filter((x) => rg.intersectsNode(x)) : [];
+    if (!pick.length) pick = [L[L.length - 1]];
+    const all = pick.every((x) => { const m = N.parseMarker(lineText(x)); return m && m.kind === kind; });
+    const prev = pick[0].previousElementSibling, pm = prev ? N.parseMarker(lineText(prev)) : null;
+    let i = pm && pm.kind === kind ? pm.i + 1 : 0;        // 위 줄이 같은 번호면 이어서
+    pick.forEach((x) => setMark(x, all ? "" : N.marker(kind, i++)));
+    renumber(ed);
+    saveSel(); relayout();
+  }
+  // 번호 다시 매기기: 같은 번호 종류가 이어진 줄은 1, 2, 3 …
+  function renumber(ed) {
+    let run = null, i = 0;
+    lines(ed).forEach((x) => {
+      const m = x.nodeName === "HR" ? null : N.parseMarker(lineText(x));
+      if (!m || !["1.", "①", "가."].includes(m.kind)) { run = null; return; }
+      i = run === m.kind ? i + 1 : 0; run = m.kind;
+      if (m.i !== i) setMark(x, N.marker(m.kind, i));
+    });
+  }
+  // Enter: 기호 줄에서 누르면 다음 줄에 다음 기호 · 빈 기호 줄에서 누르면 기호 끝
+  function onEnter(e) {
+    if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+    const ed = $("#nt-body"), sel = window.getSelection();
     if (!sel.rangeCount) return;
     let n = sel.getRangeAt(0).startContainer;
     while (n && n.parentNode !== ed && n !== ed) n = n.parentNode;
-    const line = n && n !== ed ? n : ed;
-    const walker = document.createTreeWalker(line.nodeType === 3 ? line.parentNode : line, NodeFilter.SHOW_TEXT);
-    const first = line.nodeType === 3 ? line : walker.nextNode();
-    if (first && /^\s*[•·]\s?/.test(first.nodeValue)) first.nodeValue = first.nodeValue.replace(/^\s*[•·]\s?/, "");
-    else if (first) first.nodeValue = "• " + first.nodeValue;
-    else document.execCommand("insertText", false, "• ");
-    saveSel(); relayout();
+    if (!n || n === ed) return;
+    const m = N.parseMarker(lineText(n));
+    if (!m) return;
+    if (!lineText(n).slice(m.len).trim()) { e.preventDefault(); setMark(n, ""); relayout(); return; }   // 빈 기호 줄 → 기호 끝
+    setTimeout(() => {
+      let c = window.getSelection().getRangeAt(0).startContainer;
+      while (c && c.parentNode !== ed && c !== ed) c = c.parentNode;
+      if (!c || c === ed || N.parseMarker(lineText(c))) return;
+      setMark(c, N.marker(m.kind, m.i + 1));
+      const t = firstText(c), r = document.createRange();
+      r.setStart(t, Math.min(t.nodeValue.length, N.marker(m.kind, m.i + 1).length + 1)); r.collapse(true);
+      const s2 = window.getSelection(); s2.removeAllRanges(); s2.addRange(r);
+      renumber(ed); saveSel(); relayout();
+    }, 0);
   }
 
   // ---------- 카드 자리 잡기 (글 높이 → 카드 높이, 길면 글자 줄임) ----------
@@ -432,7 +494,12 @@
     $("#nt-bold").onclick = () => cmd("bold");
     $("#nt-under").onclick = () => cmd("underline");
     $("#nt-strike").onclick = () => cmd("strikeThrough");
-    $("#nt-li").onclick = toggleList;
+    $("#nt-marks").innerHTML = N.MARKS.map((k) => `<button type="button" data-mark="${esc(k)}">${esc(k)}</button>`).join("");
+    keepSel($("#nt-marks"));
+    $("#nt-mark").onclick = () => { const p = $("#nt-marks"); p.hidden = !p.hidden; };
+    document.querySelectorAll("[data-mark]").forEach((b) => (b.onclick = () => applyMark(b.dataset.mark)));
+    document.addEventListener("mousedown", (e) => { if (!e.target.closest(".nt-dd")) $("#nt-marks").hidden = true; });
+    $("#nt-body").addEventListener("keydown", onEnter);
     $("#nt-hr").onclick = () => { S.field = $("#nt-body"); cmd("insertHorizontalRule"); };
     document.querySelectorAll("[data-align]").forEach((b) => (b.onclick = () => cmd({ left: "justifyLeft", center: "justifyCenter", right: "justifyRight" }[b.dataset.align])));
     $("#nt-send").onclick = send;
@@ -445,10 +512,10 @@
     if (!title && !m.blocks.some((b) => b.type === "p" || b.type === "li")) return say("제목이나 본문을 넣어 주세요", true);
     if (S.tooLong) return say("글이 너무 길어요", true);
     const L = S.info.channels || [], ch = L.length ? $("#nt-ch").value : "", mention = $("#nt-mention").value;
-    if (L.length && !ch) return say("올릴 곳을 골라 주세요", true);
+    if (L.length && !ch) return say("배포 채널을 골라 주세요", true);
     const opt = (id) => { const o = $(id).selectedOptions[0]; return o ? o.textContent : ""; };
-    if (!confirm(`올릴까요?\n${opt("#nt-ch")}${mention ? ` · ${opt("#nt-mention")}` : ""}`)) return;
-    const b = $("#nt-send"); b.disabled = true; say("올리는 중…");
+    if (!confirm(`전송할까요?\n${opt("#nt-ch")}${mention ? ` · ${opt("#nt-mention")}` : ""}`)) return;
+    const b = $("#nt-send"); b.disabled = true; say("전송 중…");
     try {
       window.getSelection().removeAllRanges();
       const url = render().toDataURL("image/png"), b64 = url.slice(url.indexOf(",") + 1);
