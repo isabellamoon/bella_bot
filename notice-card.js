@@ -668,7 +668,7 @@
     b.disabled = S.tooLong;
   }
   // 내보내기 (12/16 사용자 "완성된 공지카드 내보내기 버튼도 … 카톡방에도"): 쪽마다 PNG (공지카드-날짜-시각-1.png …)
-  const fileName = (k, n) => { const d = new Date(Date.now() + 9 * 3600e3).toISOString(); return `공지카드-${d.slice(0, 10).replace(/-/g, "")}-${d.slice(11, 16).replace(":", "")}${n > 1 ? `-${k + 1}` : ""}.png`; };
+  const fileName = (k, n) => { const d = new Date(Date.now() + 9 * 3600e3).toISOString(); return `공지카드-${d.slice(0, 10).replace(/-/g, "")}-${d.slice(11, 16).replace(":", "")}-${k + 1}.png`; };   // 12/16 사용자 "한번에 내보내기해서 이름 뒤에 -1, -2, -3 붙여주면" — 한 쪽이어도 -1
   async function savePng() {
     if (!ready()) return;
     const pgs = sendPages();
