@@ -1990,7 +1990,7 @@ ${b.dataset.what}`)) return;
   }
 
   // 자동 업데이트 판 (봇 주인, 12/17 총괄): NSIS 설치 파일 → Storage upd/<app>/ · .sig 내용 · 버전(빌드 태그 전체, v 없이) · 메모 → web_vb_release_add
-  //   앱은 Edge Function vb-update 로 가장 최근 판을 받음 (SQL app_update.sql). 잘못 올린 판은 [내리기] (줄은 남음)
+  //   앱은 Edge Function vb-update 로 내보낸(live) 판 중 가장 최근 것을 받음 (SQL app_update.sql). 올린 판은 기본 끔 — [내보내기] 는 사용자 허락 뒤 (12/17 "업로드는 하고 배포만 아니라고")
   async function vbUpdates(box) {
     const list = box.querySelector("#vb-upd-list"), logs = box.querySelector("#vb-upd-logs");
     if (!list) return;
@@ -1998,13 +1998,13 @@ ${b.dataset.what}`)) return;
     const draw = async () => {
       const rows = await q(sb.rpc("web_vb_releases")).catch(() => []);
       list.innerHTML = rows.map((r) => `<div>${APP[r.app] || esc(r.app)} <b>${esc(r.version)}</b> <span class="muted small">${fmtDate(r.pub_date)}${r.notes ? ` · ${esc(r.notes)}` : ""}</span>
-          ${r.enabled ? `<button class="ghost small" data-rel-off="${r.id}">내리기</button>` : `<span class="badge off">내림</span> <button class="ghost small" data-rel-on="${r.id}">다시 켜기</button>`}</div>`).join("")
+          ${r.live ? `<span class="badge">내보냄</span> <button class="ghost small" data-rel-off="${r.id}">내리기</button>` : `<span class="badge off">안 내보냄</span> <button class="ghost small" data-rel-on="${r.id}">내보내기</button>`}</div>`).join("")
         || `<p class="muted small">올린 판 없음</p>`;
       list.querySelectorAll("[data-rel-off],[data-rel-on]").forEach((b) => (b.onclick = async () => {
         const off = !!b.dataset.relOff;
-        if (off && !confirm("이 판을 내릴까요? 앱은 그 전 판을 최신으로 봐요.")) return;
-        await q(sb.rpc("web_vb_release_enable", { rid: +(b.dataset.relOff || b.dataset.relOn), on_: !off }));
-        toast(off ? "내렸어요" : "다시 켰어요"); draw();
+        if (!confirm(off ? "이 판을 내릴까요? 앱은 그 전 판을 최신으로 봐요." : "이 판을 내보낼까요? 받기 권한이 있는 앱에 자동으로 깔려요.")) return;
+        await q(sb.rpc("web_vb_release_live", { rid: +(b.dataset.relOff || b.dataset.relOn), on_: !off }));
+        toast(off ? "내렸어요" : "내보냈어요"); draw();
       }));
       const lg = await q(sb.rpc("web_vb_update_logs", { lim: 50 })).catch(() => []);
       logs.innerHTML = lg.map((l) => `<div class="small">${fmtDate(l.at)} · ${APP[l.app] || esc(l.app || "")} · ${esc(l.from_ver || "")} → ${esc(l.to_ver || "")} · ${esc(l.stage)} · ${esc(l.user_id)}
@@ -2028,7 +2028,7 @@ ${b.dataset.what}`)) return;
       if (error) { done(); return toast(`올리기 실패: ${error.message}`, "red"); }
       try { await q(sb.rpc("web_vb_release_add", { app_: app, version_: ver, path_: path, sig, notes_: notes })); }
       catch (e) { await sb.storage.from(VB_BUCKET).remove([path]); done(); return; }   // 판 정보가 안 들어가면 파일도 지움 (q 가 오류를 띄움)
-      done(); toast(`${APP[app]} ${ver} 올렸어요`);
+      done(); toast(`${APP[app]} ${ver} 올렸어요 (아직 안 내보냄)`);
       ["#vb-upd-f", "#vb-upd-sig", "#vb-upd-ver", "#vb-upd-notes"].forEach((id) => (box.querySelector(id).value = ""));
       draw();
     };
