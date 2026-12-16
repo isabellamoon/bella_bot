@@ -1973,7 +1973,7 @@ ${b.dataset.what}`)) return;
         <div class="board-list">${list.map((b) => `<div>${esc(b.path)} <span class="muted small">${mb(b.size)} · ${fmtDate(b.uploaded_at)}</span>
           <button class="ghost small" data-del="${esc(b.path)}">지우기</button></div>`).join("") || `<p class="muted small">올린 빌드 없음</p>`}</div></details>
       <details id="vb-upd"><summary><b>⟳ 자동 업데이트</b> <span class="muted small">(봇 주인만)</span></summary>
-        <div class="row"><select id="vb-upd-app"><option value="pc">🖥️ PC</option><option value="pc-adv">🧪 PC 어드밴스판</option><option value="grp">💰 Bella-GRP</option><option value="a2b">Ask2Bella</option></select>
+        <div class="row"><select id="vb-upd-app"><option value="pc">PC</option><option value="pc-adv">PC 어드밴스판</option><option value="grp">Bella-GRP</option><option value="a2b">Ask2Bella</option></select>
           <select id="vb-upd-tg"><option value="windows-x86_64">windows-x86_64</option><option value="windows-i686">windows-i686</option></select>
           <label class="small">설치 파일 <input type="file" id="vb-upd-f" accept=".exe"></label>
           <label class="small">.sig <input type="file" id="vb-upd-sig" accept=".sig"></label></div>
@@ -2015,7 +2015,7 @@ ${b.dataset.what}`)) return;
   async function vbUpdates(box) {
     const list = box.querySelector("#vb-upd-list"), logs = box.querySelector("#vb-upd-logs");
     if (!list) return;
-    const APP = { pc: "🖥️ PC", "pc-adv": "🧪 PC 어드밴스판", grp: "💰 Bella-GRP", a2b: "Ask2Bella" };
+    const APP = { pc: "PC", "pc-adv": "PC 어드밴스판", grp: "Bella-GRP", a2b: "Ask2Bella" };   // 색 이모지 없이 (사용자 규칙)
     const draw = async () => {
       const rows = await q(sb.rpc("web_vb_releases")).catch(() => []);
       list.innerHTML = rows.map((r) => `<div>${APP[r.app] || esc(r.app)} <b>${esc(r.version)}</b> <span class="muted small">${esc(r.target)}</span> <span class="muted small">${fmtDate(r.pub_date)}${r.notes ? ` · ${esc(r.notes)}` : ""}</span>
