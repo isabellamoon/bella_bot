@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="assets/avatar.png">
+  <title>공지 카드 쓰기 — 버추얼 벨라</title>
+  <link rel="stylesheet" href="style.css?v=202612162243">
+  <style>
+    /* 왼쪽 편집기 · 오른쪽 실시간 미리보기 (모바일은 위 · 아래) */
+    .nt-wrap { max-width: 1400px; margin: 0 auto; padding: 16px; }
+    .nt-grid { display: grid; grid-template-columns: minmax(320px, 440px) minmax(0, 1fr); gap: 16px; align-items: start; }
+    @media (max-width: 860px) { .nt-grid { grid-template-columns: minmax(0, 1fr); } }
+    .nt-ed label { display: block; margin: 10px 0 4px; font-size: 13px; color: var(--muted); }
+    .nt-ed input[type=text], .nt-ed textarea { width: 100%; box-sizing: border-box; }
+    .nt-ed textarea { resize: vertical; font-family: inherit; line-height: 1.5; }
+    #nt-body { min-height: 260px; }
+    #nt-message { min-height: 70px; }
+    .nt-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+    .nt-tools input[type=datetime-local] { width: auto; }
+    #nt-themes { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+    .nt-th { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; min-width: 92px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; cursor: pointer; }
+    .nt-th img { height: 84px; width: auto; }
+    .nt-th span { font-size: 12px; }
+    .nt-th.on { border-color: var(--accent); box-shadow: 0 0 12px rgba(167, 139, 250, .45); }
+    .nt-pv { position: sticky; top: 12px; }
+    #nt-canvas { width: 100%; height: auto; display: block; border-radius: 10px; }
+    #nt-msg { min-height: 1.4em; margin: 8px 0 0; }
+    #nt-msg.bad { color: #f87171; }
+    #nt-long { color: #f87171; font-weight: 700; }
+    #nt-posts { margin-top: 8px; font-size: 13px; color: var(--muted); }
+    .nt-help { font-size: 12px; color: var(--muted); margin: 4px 0 0; }
+  </style>
+</head>
+<body>
+  <main class="nt-wrap">
+    <section id="nt-stop" class="card center" hidden>
+      <h2>공지 카드 쓰기</h2>
+      <p id="nt-stop-msg" class="muted"></p>
+    </section>
+    <section id="nt-app" hidden>
+      <div class="card" style="display:flex;align-items:center;gap:12px">
+        <h2 style="margin:0">공지 카드 쓰기</h2><span class="muted small" id="nt-who"></span>
+      </div>
+      <div class="nt-grid">
+        <div class="card nt-ed">
+          <label>테마</label>
+          <div id="nt-themes"></div>
+          <label for="nt-title">제목</label>
+          <input id="nt-title" type="text" maxlength="200" placeholder="서버 이전 안내">
+          <label for="nt-body">본문</label>
+          <div class="nt-tools">
+            <button type="button" id="nt-bold"><b>굵게</b></button>
+            <button type="button" id="nt-gold">금색</button>
+            <button type="button" id="nt-lav">라벤더</button>
+            <button type="button" id="nt-li">• 목록</button>
+            <button type="button" id="nt-hr">― 구분선</button>
+          </div>
+          <div class="nt-tools"><input type="datetime-local" id="nt-when"><button type="button" id="nt-when-add">날짜 · 시각 넣기</button></div>
+          <textarea id="nt-body" maxlength="4000" placeholder="줄바꿈은 그대로 들어가요"></textarea>
+          <p class="nt-help">굵게 · 금색 · 라벤더는 본문에서 글자를 고른 뒤 눌러요.</p>
+          <label for="nt-message">함께 보낼 글 <span class="muted small">(그림 위 일반 글 — @everyone · @역할 알림 · 링크)</span></label>
+          <textarea id="nt-message" maxlength="1800"></textarea>
+          <label for="nt-ch">올릴 곳</label>
+          <select id="nt-ch"></select>
+          <p class="nt-help" id="nt-ch-none" hidden>공지사항 채널을 새로 만들어 올려요</p>
+          <p style="margin-top:12px"><button type="button" class="primary" id="nt-send">올리기</button> <span id="nt-long" hidden>글이 너무 길어요</span></p>
+          <p id="nt-msg"></p>
+          <div id="nt-posts"></div>
+        </div>
+        <div class="card nt-pv">
+          <label class="muted small">미리보기 (올라가는 그림 그대로)</label>
+          <canvas id="nt-canvas" width="1600" height="900"></canvas>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.min.js"></script>
+  <script src="config.js?v=202612162243"></script>
+  <script src="notice-card.js?v=202612162243"></script>
+</body>
+</html>

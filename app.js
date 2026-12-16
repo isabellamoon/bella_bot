@@ -2,6 +2,8 @@
 // Supabase 에 직접 연결. 누가 무엇을 볼·고칠 수 있는지는 Supabase 보안 규칙이 정한다.
 // 디스코드 ID(19자리)는 자바스크립트 숫자로 받으면 끝자리가 틀어지므로 항상 ::text 로 받아 문자열로 다룬다.
 (() => {
+  // /공지 쓰기 페이지 (12/16): 주소가 #notice=<코드> · #notice/<코드> 로 와도 로그인 없는 쓰기 페이지로 (notice-card.html)
+  if (/^#notice[=/]/.test(location.hash)) { location.replace("notice-card.html#" + location.hash.replace(/^#notice[=/]/, "")); return; }
   const cfg = window.BOT_CONFIG;
   const sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
   const $ = (s, el = document) => el.querySelector(s);
@@ -1672,6 +1674,24 @@ ${b.dataset.what}`)) return;
       await block($("#bl-kind").value, id, $("#bl-note").value.trim());
     };
     srvTableCards(v.insertAdjacentElement("afterbegin", document.createElement("div")));
+    noticeThemeCard(v.appendChild(document.createElement("div")));
+  }
+
+  // ---------- /공지 카드 기본 테마 (봇 주인 · 마스터, 12/16 사용자 "디폴트만 시즌에 맞춰서 내가 정해주면") ----------
+  //   테마 목록 = notice_card_themes (그림 있는 것만 고를 수 있음). 쓸 사람 · 기간(notice_card_users)은 DB 값 — 여기선 안 바꿈
+  async function noticeThemeCard(box) {
+    let rows;
+    const r0 = await sb.rpc("web_notice_themes");            // q() 안 씀: SQL 적용 전이면 오류 알림 없이 칸만 없음
+    if (r0.error || !Array.isArray(r0.data)) { box.innerHTML = ""; return; }
+    rows = r0.data;
+    box.className = "card";
+    box.innerHTML = `<h2>공지 카드 기본 테마 <span class="muted small">(봇 주인 · 마스터)</span></h2>
+      <p class="muted small">/공지 쓰기 페이지에서 처음 골라져 있는 테마예요. 쓰는 사람은 다른 테마도 고를 수 있어요. 그림이 없는 테마는 고를 수 없어요.</p>
+      <div class="row">${rows.map((t) => `<label class="chk"><input type="radio" name="nt-def" value="${t.id}" ${t.is_default ? "checked" : ""} ${t.has_art ? "" : "disabled"}> ${esc(t.name)}${t.has_art ? "" : " <span class=\"muted small\">(그림 없음)</span>"}</label>`).join("")}</div>`;
+    box.querySelectorAll("[name=nt-def]").forEach((r) => (r.onchange = async () => {
+      await q(sb.rpc("web_notice_default_set", { tid: +r.value }));
+      toast(`공지 카드 기본 테마: ${rows.find((t) => String(t.id) === r.value).name}`); noticeThemeCard(box);
+    }));
   }
 
   // ---------- 서버 표 · 이전 그룹 (봇 주인 · 마스터, 공지 「서버 현황 안내」 · 「서버 이전 안내」, 서버 규칙 12/09) ----------
