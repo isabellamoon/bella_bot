@@ -2,8 +2,8 @@
 // Supabase 에 직접 연결. 누가 무엇을 볼·고칠 수 있는지는 Supabase 보안 규칙이 정한다.
 // 디스코드 ID(19자리)는 자바스크립트 숫자로 받으면 끝자리가 틀어지므로 항상 ::text 로 받아 문자열로 다룬다.
 (() => {
-  // /공지 쓰기 페이지 (12/16): 주소가 #notice=<코드> · #notice/<코드> 로 와도 로그인 없는 쓰기 페이지로 (notice-card.html)
-  if (/^#notice[=/]/.test(location.hash)) { location.replace("notice-card.html#" + location.hash.replace(/^#notice[=/]/, "")); return; }
+  // /공지 쓰기 페이지 (12/16): 봇 버튼 주소 #notice?code=<코드> (· #notice=<코드>) → 로그인 없는 쓰기 페이지 notice-card.html
+  if (/^#notice[?=/]/.test(location.hash)) { location.replace("notice-card.html" + location.hash); return; }
   const cfg = window.BOT_CONFIG;
   const sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
   const $ = (s, el = document) => el.querySelector(s);

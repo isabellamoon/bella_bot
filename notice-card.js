@@ -1,6 +1,6 @@
 // /공지 벨라 테마 공지 카드 — 쓰기 페이지 (notice-card.html, 파일 이름: notice.js 는 총괄의 안내 팝업) + 카드 그리기 (12/16 사용자, 설계 docs/reports/notice-card-design-2026-12-16.md)
 // 미리보기와 올리는 PNG 는 같은 draw() — 어긋날 일 없음. 봇은 받은 PNG 를 올리기만.
-// 열기: notice-card.html#<1회용 코드> (봇 /공지 버튼) → notice_open → 페이지 세션 (sessionStorage, 연 뒤엔 시간 제한 없음 · 쓸 사람 기한만)
+// 열기: 봇 /공지 버튼 주소 #notice?code=<1회용 코드> (index.html 이 이리로 넘김) · notice-card.html#<코드> 도 됨 → notice_open → 페이지 세션 (sessionStorage, 연 뒤엔 시간 제한 없음 · 쓸 사람 기한만)
 // 본문 표시: **굵게** · [금]금빛[/금] · [라]라벤더[/라] · 줄 앞 '• ' = 목록 · 한 줄 '---' = 구분선. 글꼴 · 크기 · 그림 넣기는 없음 (사용자 결정)
 (function () {
   const N = {};
@@ -160,7 +160,8 @@
   const loadImg = (src) => new Promise((ok) => { if (!src) return ok(null); const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = ART + src; });
 
   async function start() {
-    const code = decodeURIComponent((location.hash || "").replace(/^#(notice[=/]?)?/, "")).trim();
+    const h = (location.hash || "").replace(/^#/, ""), qm = h.match(/(?:^|[?&])code=([^&]+)/);
+    const code = decodeURIComponent(qm ? qm[1] : h.replace(/^notice[=/]?/, "")).trim();
     let sess = "";
     try { sess = sessionStorage.getItem("notice_sess") || ""; } catch (e) {}
     if (code) {
@@ -187,7 +188,7 @@
   function drawChannels() {
     const L = S.info.channels || [], sel = $("#nt-ch");
     sel.hidden = !L.length; $("#nt-ch-none").hidden = !!L.length;
-    sel.innerHTML = L.map((c) => `<option value="${esc(c.id)}" ${c.default ? "selected" : ""}>#${esc(c.name)}</option>`).join("");
+    sel.innerHTML = L.map((c) => `<option value="${esc(c.id)}" ${c.is_default ? "selected" : ""}>#${esc(c.name)}</option>`).join("");
   }
   function drawThemes() {
     $("#nt-themes").innerHTML = S.themes.map((t) => `<button type="button" class="nt-th ${t === S.theme ? "on" : ""}" data-id="${t.id}">
@@ -257,7 +258,7 @@
   async function showPosts() {
     try {
       const rows = await rpc("notice_my_posts", { sess: S.sess });
-      $("#nt-posts").innerHTML = rows.map((r) => `<div>${esc(r.id)}번 · ${esc((r.made_at || "").slice(5, 16).replace("T", " "))} 보냄 · ${r.posted_at ? `디스코드에 올림 ${esc(r.posted_at.slice(11, 16))}` : r.post_error ? `못 올림: ${esc(r.post_error)}` : "올리는 중"}</div>`).join("")
+      $("#nt-posts").innerHTML = rows.map((r) => `<div>${esc(r.id)}번 · ${esc((r.created_at || "").slice(5, 16).replace("T", " "))} 보냄 · ${r.status === "done" ? `디스코드에 올림${r.posted_at ? ` ${esc(r.posted_at.slice(11, 16))}` : ""}` : r.status === "fail" ? `못 올림${r.error ? `: ${esc(r.error)}` : ""}` : "올리는 중"}</div>`).join("")
         + (rows.length ? `<button type="button" id="nt-posts-re" class="ghost small">⟳ 다시 보기</button>` : "");
       const re = $("#nt-posts-re"); if (re) re.onclick = showPosts;
     } catch (e) { /* 상태 보기만 실패 — 올리기는 이미 됨 */ }
