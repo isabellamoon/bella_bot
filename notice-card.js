@@ -203,10 +203,16 @@
     }
     function walk(node, f, align) {
       if (node.nodeType === 3) {
-        const t = (node.nodeValue || "").replace(/ /g, " ").replace(/[\r\n]+/g, "");
-        if (!t) return;
-        if (!cur) start(align);
-        cur.runs.push({ t, b: !!f.b, u: !!f.u, s: !!f.s, c: f.c || null, ...(f.z && f.z !== 1 ? { z: f.z } : {}) });
+        // 글자 속 줄바꿈(\n, 본문 칸은 pre-wrap 이라 붙여넣은 글 · 줄바꿈이 글자로 들어옴) = 줄 나눔 (12/17 되살리기 줄 붙음 고침)
+        const raw = (node.nodeValue || "").replace(/\u00a0/g, " ").replace(/\r/g, "");
+        const parts = raw.split("\n");
+        if (parts.length > 1 && parts[parts.length - 1] === "" && !node.nextSibling) parts.pop();   // 블록 끝 줄바꿈 하나는 보이는 줄이 아님
+        parts.forEach((t, k) => {
+          if (k) { if (!cur) start(align); endLine(); }
+          if (!t) return;
+          if (!cur) start(align);
+          cur.runs.push({ t, b: !!f.b, u: !!f.u, s: !!f.s, c: f.c || null, ...(f.z && f.z !== 1 ? { z: f.z } : {}) });
+        });
         return;
       }
       if (node.nodeType !== 1) return;
@@ -224,8 +230,8 @@
       if (ln.hr) return { type: "hr" };
       const runs = merge(ln.runs), text = runs.map((r) => r.t).join("");
       if (!text.trim()) return { type: "gap" };
-      if (/^\s*[•◦▪·]\s?/.test(text)) {
-        let cut = text.match(/^\s*[•◦▪·]\s?/)[0].length;
+      if (/^[•◦▪]\s/.test(text)) {   // 머리기호 줄 (가운뎃점 · 앞 공백 줄은 글 그대로 — 12/17 "      · 아르테미스" 가 목록으로 읽히던 것)
+        let cut = text.match(/^[•◦▪]\s/)[0].length;
         const rest = [];
         runs.forEach((r) => { if (cut >= r.t.length) { cut -= r.t.length; return; } rest.push({ ...r, t: r.t.slice(cut) }); cut = 0; });
         return { type: "li", align: ln.align, runs: rest };
@@ -238,6 +244,37 @@
     if (!bl.length) return { align: "left", runs: [] };
     const runs = []; bl.forEach((b, i) => { if (i) runs.push({ t: " ", b: false, u: false, s: false, c: null }); runs.push(...b.runs); });
     return { align: bl[0].align || "left", runs };
+  };
+  // 임시 저장 = 칸 DOM 그대로 (12/17: 모델로 바꿨다 되살리면 줄바꿈 · 공백이 풀림). 허용한 태그 · 속성만 남겨 HTML 로
+  //   div(정렬) · br · b · u · s · strike · font(color) · span(color · data-z 크기) · hr. 글자는 그대로 (줄바꿈 · 연속 공백 포함)
+  N.cleanHtml = function (root) {
+    const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const out = (n) => {
+      if (n.nodeType === 3) return esc(n.nodeValue || "");
+      if (n.nodeType !== 1) return "";
+      const tag = String(n.nodeName || "").toUpperCase(), kids = (n.childNodes || []).map(out).join(""), st = styleOf(n), ga = (k) => (n.getAttribute ? n.getAttribute(k) : null);
+      if (tag === "BR") return "<br>";
+      if (tag === "HR") return "<hr>";
+      if (tag === "B" || tag === "STRONG") return `<b>${kids}</b>`;
+      if (tag === "U" || tag === "INS") return `<u>${kids}</u>`;
+      if (tag === "S" || tag === "STRIKE" || tag === "DEL") return `<strike>${kids}</strike>`;
+      if (tag === "FONT") { const c = N.hex(ga("color")); return c ? `<font color="${c}">${kids}</font>` : kids; }
+      if (tag === "DIV" || tag === "P") {
+        const al = String(st.textAlign || ga("align") || "").toLowerCase();
+        return `<div${["center", "right", "left"].includes(al) && al !== "left" ? ` style="text-align:${al}"` : ""}>${kids}</div>`;
+      }
+      if (tag === "SPAN") {
+        const css = [], c = N.hex(st.color), z = parseFloat(ga("data-z")), fs = String(st.fontSize || "");
+        if (c) css.push(`color:${c}`);
+        if (/^(calc\(var\(--(bp|tp)\) \* [\d.]+\)|var\(--(bp|tp)\))$/.test(fs)) css.push(`font-size:${fs}`);
+        if (/700|bold/.test(String(st.fontWeight || ""))) css.push("font-weight:700");
+        const dec = String(st.textDecorationLine || st.textDecoration || "");
+        if (/underline|line-through/.test(dec)) css.push(`text-decoration-line:${["underline", "line-through"].filter((x) => dec.includes(x)).join(" ")}`);
+        return css.length || z > 0 ? `<span${z > 0 ? ` data-z="${z}"` : ""}${css.length ? ` style="${css.join(";")}"` : ""}>${kids}</span>` : kids;
+      }
+      return kids;   // 그 밖 태그는 글자만
+    };
+    return (root.childNodes || []).map(out).join("");
   };
   N.colorsUsed = (m) => [...new Set([...(m.title ? m.title.runs : []), ...(m.blocks || []).flatMap((b) => b.runs || [])].map((r) => r.c).filter(Boolean))];
   const escH = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -729,7 +766,8 @@
     $("#nt-send").disabled = long; $("#nt-save").disabled = long;
     const m = model(), low = N.colorsUsed(m).filter((c) => N.lowColor(c, S.paper));
     $("#nt-low").hidden = !low.length;
-    try { sessionStorage.setItem("notice_draft", JSON.stringify({ model: m, mention: $("#nt-mention").value, theme: S.theme.id, paper: S.paper })); } catch (e) {}
+    const html = { title: N.cleanHtml(S.pages[0].title), pages: S.pages.filter((p) => p.kind === "text").map((p) => N.cleanHtml(p.body)) };
+    try { sessionStorage.setItem("notice_draft", JSON.stringify({ v: 2, html, model: m, mention: $("#nt-mention").value, theme: S.theme.id, paper: S.paper })); } catch (e) {}
   }
   function baseOpt(pg) {
     return { g: pg.g, paper: S.paper, imgs: pg.i === 0 ? { bella: S.theme.img, deco: S.theme.decoImg } : {},
@@ -807,6 +845,16 @@
     try {
       const d = JSON.parse(sessionStorage.getItem("notice_draft") || "null");
       if (!d || !d.model) return;
+      if (d.html) {   // 칸 DOM 그대로 (저장할 때 이미 허용한 태그만 남김) — 줄바꿈 · Shift+Enter · 공백 · 빈 줄 · 정렬 · 크기 그대로
+        S.pages[0].title.innerHTML = d.html.title || "";
+        (d.html.pages || []).forEach((h, k) => { const pg = S.pages.filter((p) => p.kind === "text")[k] || addPage(); if (pg) pg.body.innerHTML = h; });
+        S.mention = d.mention || "";
+        const t = S.themes.find((x) => x.id === d.theme); if (t) S.theme = t;
+        if (N.PAPERS[d.paper]) S.paper = d.paper;
+        drawMenus();
+        if ([...$("#nt-mention").options].some((o) => o.value === S.mention)) $("#nt-mention").value = S.mention;
+        return;
+      }
       S.pages[0].title.innerHTML = N.toHtml([{ type: "p", align: d.model.title.align, runs: d.model.title.runs, v: "--tp" }]);
       const pages = (d.model.pages || [d.model.blocks || []]).filter(Array.isArray);   // 그림 쪽은 되살리지 않음 (원본은 그 탭에만)
       pages.forEach((bl, k) => { const pg = S.pages[k] || addPage(); if (pg) pg.body.innerHTML = N.toHtml(bl); });
