@@ -10,21 +10,37 @@
   const N = {};
   // ---------- 판 크기 · 자리 ----------
   N.W = 1600;
-  N.BELLA_H = 900;                 // 벨라 전신 높이 = 카드 최소 높이 (발끝 = 카드 왼쪽 아래, 머리는 테두리 위로 살짝)
-  N.FRAME = { out: 24, top: 46 };
-  N.PAD = { top: 120, bottom: 90, right: 96, gap: 56 };   // 글 자리 여백 (위 = 우상단 장식 자리)
-  // 글꼴 (12/16 사용자 "프리텐다드, 산스, 맑은고딕을 순서대로 … 굳이 선택하게 넣지는 말고"): Pretendard 웹폰트를 페이지가 직접 불러옴
-  //   (notice-card.html, jsdelivr) → 어느 기기에서 써도 같은 글꼴. 못 받으면 Noto Sans KR → 맑은고딕 순
+  // 배치 (12/16 사용자 "벨라 너무 커졌는데? 전체의 3분의 1을 쳐먹으면 좀 곤란한데" · "이미지 자체가 보드 밖에 있어서 전체 이미지 크기는
+  //   보드보다 더 넓어져야" — 스케치 _gamedata/art/notice_frame_sketch.png): 그림 전체 = 보드(테두리 상자) + 바깥 여백(투명).
+  //   벨라 = 보드 왼쪽 테두리에 걸쳐 섬 (몸 절반쯤 밖, 보드 안으로는 보드 폭 20% 까지, 발끝 = 보드 아래 선, 머리는 보드 위 선보다 위)
+  //   장식 = 보드 우상단 모서리에 걸쳐 절반쯤 밖. 보드가 위로 늘어도 벨라는 왼쪽 아래 · 장식은 우상단 모서리를 따라감. 종이는 보드 안만
+  N.BELLA_H = 720;                 // 벨라 전신 높이 (바깥 여백이 모자라면 줄임)
+  N.MARGIN = { l: 260, t: 140, r: 150, b: 34 };   // 보드 바깥 여백 (벨라 · 장식이 나가는 자리)
+  N.PAD = { top: 100, bottom: 70, right: 70, gap: 40 };   // 보드 안 글 자리 여백 (위 = 장식이 걸치는 자리)
+  N.HEAD = 70;                     // 보드가 가장 낮을 때 벨라 머리가 보드 위 선 위로 나오는 만큼
+  N.DECO_H = 250;
+  // 글꼴 (12/16 사용자 "프리텐다드, 산스, 맑은고딕을 순서대로 … 굳이 선택하게 넣지는 말고"): 웹폰트는 notice-card.html 이 불러옴
   N.FONT = "'Pretendard Variable','Pretendard','Noto Sans KR','Malgun Gothic','Apple SD Gothic Neo',sans-serif";
   N.SIZE = { title: 76, body: 44, lh: 1.5, tlh: 1.3, min: 0.6 };
   N.FRAMECOL = { gold: "#d9b25f", lav: "#a78bfa", glow: "rgba(167,139,250,.75)", line: "#e6c36a" };
-  N.textBox = (bellaW) => { const x0 = N.FRAME.out + Math.round(bellaW) + N.PAD.gap, x1 = N.W - N.FRAME.out - N.PAD.right; return { x0, x1, w: x1 - x0 }; };
-  // 글 높이 → 카드 높이 · 글 시작 자리. 벨라 키 2배 넘으면 너무 긺 (부르는 쪽이 글자를 줄여 다시 잼)
-  N.limit = () => N.BELLA_H * 2 - N.PAD.top - N.PAD.bottom;
-  N.cardHeight = (contentH) => {
-    const H = Math.max(N.BELLA_H, Math.ceil(contentH + N.PAD.top + N.PAD.bottom));
-    const top = N.PAD.top + Math.max(0, (H - N.PAD.top - N.PAD.bottom - contentH) * 0.42);
-    return { H, top: Math.round(top), tooLong: contentH > N.limit() };
+  N.limit = () => N.BELLA_H * 2 - N.PAD.top - N.PAD.bottom;   // 글이 이보다 높으면 글자 줄임 → 그래도 넘치면 너무 긺
+  // 자리 계산 하나: bellaAsp = 벨라 그림 가로/세로 (없으면 0.55) · decoAsp · contentH = 글 칸 높이
+  N.geom = function (bellaAsp, contentH, decoAsp) {
+    const M = N.MARGIN, P = N.PAD, W = N.W;
+    const board = { x: M.l, y: M.t, w: W - M.l - M.r, h: 0 };
+    const asp = bellaAsp > 0 ? bellaAsp : 0.55;
+    let bh = N.BELLA_H, bw = bh * asp, inn = Math.min(bw * 0.5, board.w * 0.2);
+    while (bw - inn > M.l - 8 && bh > 300) { bh -= 10; bw = bh * asp; inn = Math.min(bw * 0.5, board.w * 0.2); }   // 바깥 여백 안에 들게
+    const text = { x0: Math.round(board.x + inn + P.gap), x1: board.x + board.w - P.right };
+    text.w = text.x1 - text.x0;
+    const ch = contentH || 0, minH = bh - N.HEAD;
+    board.h = Math.max(minH, Math.ceil(ch + P.top + P.bottom));
+    const H = M.t + board.h + M.b;
+    text.top = Math.round(board.y + P.top + Math.max(0, (board.h - P.top - P.bottom - ch) * 0.42));
+    const bella = { x: Math.round(board.x + inn - bw), y: Math.round(board.y + board.h + 12 - bh), w: bw, h: bh };
+    const dh = N.DECO_H, dw = dh * (decoAsp > 0 ? decoAsp : 1);
+    const deco = { x: Math.round(board.x + board.w - dw / 2), y: Math.round(board.y - dh / 2), w: dw, h: dh };
+    return { W, H, board, bella, deco, text, inner: inn, tooLong: ch > N.limit() };
   };
 
   // ---------- 색 ----------
@@ -85,7 +101,7 @@
       [y + 36, y + 44, y + h - 46, y + h - 38].forEach((ly, i) => ctx.fillRect(x + 40, ly, w - 80, i % 3 === 0 ? 2 : 1));
     } else if (key === "note") {
       ctx.fillStyle = "#ffffff"; ctx.fillRect(x, y, w, h);
-      const lh = o.lh || N.SIZE.body * N.SIZE.lh, top = o.bodyTop || y + N.PAD.top;
+      const lh = o.lh || N.SIZE.body * N.SIZE.lh, top = o.bodyTop || y + N.PAD.top;   // (bodyTop = 본문 첫 줄 위)
       ctx.fillStyle = "#c9dcf2";   // 글 줄 간격과 맞춘 가로줄 (줄 아래)
       for (let ly = top + lh - 4; ly < y + h - 20; ly += lh) ctx.fillRect(x + 20, Math.round(ly), w - 40, 2);
       for (let ly = top - 4; ly > y + 20; ly -= lh) ctx.fillRect(x + 20, Math.round(ly), w - 40, 2);
@@ -98,21 +114,21 @@
     }
   };
   function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
-  // 카드 바탕: 종이 · 테두리 · 장식 · 벨라. o = { H, paper, imgs:{bella,deco}, bodyTop, lh, textX }
+  // 카드 바탕: 바깥 여백은 투명 · 보드 안 종이 · 테두리 · 장식 · 벨라. o = { g: geom, paper, imgs:{bella,deco}, bodyTop, lh }
   N.drawBase = function (ctx, o) {
-    const out = N.FRAME.out, top = N.FRAME.top, fw = N.W - out * 2, fh = o.H - top - out, F = N.FRAMECOL;
-    ctx.clearRect(0, 0, N.W, o.H);
-    ctx.save(); rr(ctx, out, top, fw, fh, 26); ctx.clip();
-    N.drawPaper(ctx, o.paper, out, top, fw, fh, { bodyTop: o.bodyTop, lh: o.lh, textX: o.textX });
+    const g = o.g, B = g.board, F = N.FRAMECOL;
+    ctx.clearRect(0, 0, g.W, g.H);
+    ctx.save(); rr(ctx, B.x, B.y, B.w, B.h, 26); ctx.clip();
+    N.drawPaper(ctx, o.paper, B.x, B.y, B.w, B.h, { bodyTop: o.bodyTop, lh: o.lh, textX: g.text.x0 });
     ctx.restore();
     ctx.save(); ctx.shadowColor = F.glow; ctx.shadowBlur = 34;
-    rr(ctx, out + 14, top + 14, fw - 28, fh - 28, 18); ctx.strokeStyle = F.lav; ctx.lineWidth = 3; ctx.stroke(); ctx.restore();
-    rr(ctx, out, top, fw, fh, 26); ctx.strokeStyle = F.gold; ctx.lineWidth = 6; ctx.stroke();
+    rr(ctx, B.x + 14, B.y + 14, B.w - 28, B.h - 28, 18); ctx.strokeStyle = F.lav; ctx.lineWidth = 3; ctx.stroke(); ctx.restore();
+    rr(ctx, B.x, B.y, B.w, B.h, 26); ctx.strokeStyle = F.gold; ctx.lineWidth = 6; ctx.stroke();
     ctx.fillStyle = F.gold;
-    [[out, top], [out + fw, top], [out, top + fh], [out + fw, top + fh]].forEach(([x, y]) => { ctx.save(); ctx.translate(x, y); ctx.rotate(Math.PI / 4); ctx.fillRect(-9, -9, 18, 18); ctx.restore(); });
+    [[B.x, B.y], [B.x + B.w, B.y], [B.x, B.y + B.h], [B.x + B.w, B.y + B.h]].forEach(([x, y]) => { ctx.save(); ctx.translate(x, y); ctx.rotate(Math.PI / 4); ctx.fillRect(-9, -9, 18, 18); ctx.restore(); });
     const deco = o.imgs && o.imgs.deco, bella = o.imgs && o.imgs.bella;
-    if (deco) { const dh = 260, dw = dh * deco.naturalWidth / deco.naturalHeight; ctx.drawImage(deco, N.W - out - dw + 40, top - 40, dw, dh); }
-    if (bella) ctx.drawImage(bella, out + 6, o.H - N.BELLA_H, N.BELLA_H * bella.naturalWidth / bella.naturalHeight, N.BELLA_H);
+    if (deco) ctx.drawImage(deco, g.deco.x, g.deco.y, g.deco.w, g.deco.h);
+    if (bella) ctx.drawImage(bella, g.bella.x, g.bella.y, g.bella.w, g.bella.h);
   };
   // 글 조각 하나 그리기 (화면 칸에서 잰 자리 그대로). seg = { t, x, top, height, font, color, size, u, s }
   N.drawSeg = function (ctx, g) {
@@ -210,9 +226,10 @@
   const rpc = async (fn, args) => { const { data, error } = await sb.rpc(fn, args); if (error) throw new Error(error.message); return data; };
   const say = (msg, bad) => { const t = $("#nt-msg"); t.textContent = msg || ""; t.className = bad ? "bad" : ""; };
   const ART = "notice/themes/";
-  const S = { sess: "", info: null, theme: null, paper: "basic", field: null, range: null, free: "#ff6b6b", scale: 1, H: N.BELLA_H, top: N.PAD.top, tooLong: false };
+  const S = { sess: "", info: null, theme: null, paper: "basic", field: null, range: null, free: "#ff6b6b", scale: 1, g: null, tooLong: false };
   const loadImg = (src) => new Promise((ok) => { if (!src) return ok(null); const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = ART + src; });
-  const bellaW = () => S.theme && S.theme.img ? N.BELLA_H * S.theme.img.naturalWidth / S.theme.img.naturalHeight : 520;
+  const asp = (img) => img && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 0;
+  const geom = (h) => N.geom(asp(S.theme && S.theme.img), h, asp(S.theme && S.theme.decoImg));
 
   async function start() {
     const h = (location.hash || "").replace(/^#/, ""), qm = h.match(/(?:^|[?&])code=([^&]+)/);
@@ -312,15 +329,15 @@
     st.setProperty("--tp", `${N.SIZE.title * s}px`); st.setProperty("--bp", `${N.SIZE.body * s}px`);
   }
   function relayout() {
-    const P = N.paper(S.paper), box = N.textBox(bellaW()), text = $("#nt-text"), stage = $("#nt-stage");
+    const P = N.paper(S.paper), box = geom(0).text, text = $("#nt-text"), stage = $("#nt-stage");
     stage.style.setProperty("--ink", P.text); stage.style.setProperty("--ink-title", P.title);
     text.style.left = box.x0 + "px"; text.style.width = box.w + "px";
     let s = 1; setSize(s);
     while (text.offsetHeight > N.limit() && s > N.SIZE.min + 1e-9) { s = Math.max(N.SIZE.min, +(s - 0.05).toFixed(2)); setSize(s); }
     S.scale = s;
-    const L = N.cardHeight(text.offsetHeight);
-    S.H = L.H; S.top = L.top; S.tooLong = L.tooLong;
-    text.style.top = L.top + "px";
+    const L = geom(text.offsetHeight);
+    S.g = L; S.tooLong = L.tooLong;
+    text.style.top = L.text.top + "px";
     stage.style.height = L.H + "px";
     const cv = $("#nt-bg"); cv.width = N.W; cv.height = L.H;
     N.drawBase(cv.getContext("2d"), baseOpt());
@@ -333,19 +350,19 @@
   }
   function baseOpt() {
     const body = $("#nt-body");
-    return { H: S.H, paper: S.paper, imgs: { bella: S.theme.img, deco: S.theme.decoImg },
-             bodyTop: S.top + body.offsetTop, lh: N.SIZE.body * S.scale * N.SIZE.lh, textX: N.textBox(bellaW()).x0 };
+    return { g: S.g, paper: S.paper, imgs: { bella: S.theme.img, deco: S.theme.decoImg },
+             bodyTop: S.g.text.top + body.offsetTop, lh: N.SIZE.body * S.scale * N.SIZE.lh };
   }
   // 판(1600)을 화면 너비에 맞춰 줄여 보임 — 글 자리 · 줄바꿈은 1600 기준 그대로
   function fit() {
     const wrap = $("#nt-card"), k = Math.min(1, wrap.clientWidth / N.W);
     $("#nt-stage").style.transform = `scale(${k})`;
-    wrap.style.height = Math.ceil(S.H * k) + "px";
+    wrap.style.height = Math.ceil((S.g ? S.g.H : 900) * k) + "px";
   }
 
   // ---------- 올리는 그림: 바탕 + 칸 글자(브라우저가 놓은 자리 그대로) ----------
   function render() {
-    const cv = document.createElement("canvas"); cv.width = N.W; cv.height = S.H;
+    const cv = document.createElement("canvas"); cv.width = N.W; cv.height = S.g.H;
     const ctx = cv.getContext("2d");
     N.drawBase(ctx, baseOpt());
     const stage = $("#nt-stage"), sr = stage.getBoundingClientRect(), k = sr.width / N.W;
