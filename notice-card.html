@@ -9,7 +9,7 @@
   <title>공지 카드 — 버추얼 벨라</title>
   <!-- 글꼴: Pretendard 웹폰트 (무료 공개, OFL) — 어느 기기에서 써도 같은 글꼴로 카드가 그려지게 -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-  <link rel="stylesheet" href="style.css?v=202612162339">
+  <link rel="stylesheet" href="style.css?v=202612170004">
   <style>
     /* 왼쪽 = 두 줄 메뉴, 오른쪽 = 카드 그 자체 (카드 글 자리에 바로 씀). 모바일은 메뉴 위 · 카드 아래 */
     .nt-wrap { max-width: 1500px; margin: 0 auto; padding: 16px; }
@@ -50,6 +50,14 @@
     .nt-del { position: absolute; right: 4px; top: 4px; width: 26px; height: 26px; padding: 0; border-radius: 50%; line-height: 1; }
     .nt-copy { position: absolute; width: 38px; height: 38px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 10px; background: rgba(0, 0, 0, .35); color: #fff; opacity: .65; }
     .nt-copy:hover { opacity: 1; background: rgba(0, 0, 0, .55); }
+    .nt-adds { display: flex; gap: 12px; margin-top: 12px; }
+    .nt-adds .nt-add { flex: 1; margin-top: 0; }
+    .nt-add:disabled { opacity: .4; }
+    .nt-grip { position: absolute; left: 4px; top: 4px; width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: rgba(0, 0, 0, .35); color: #fff; opacity: .65; cursor: grab; }
+    .nt-imgcard .nt-stage { cursor: grab; }
+    .nt-drop-before { box-shadow: inset 0 4px 0 var(--accent); }
+    .nt-drop-after { box-shadow: inset 0 -4px 0 var(--accent); }
+    .nt-drop-merge, .nt-drop-swap { outline: 3px dashed var(--accent); outline-offset: -3px; }
     .nt-add { display: block; margin-top: 12px; height: 40px; border: 2px dashed var(--line); border-radius: 12px; background: transparent; color: var(--muted); font-size: 22px; }
     .nt-add:hover { border-color: var(--accent); color: var(--accent); }
     #nt-low { color: #fbbf24; margin-left: 4px; }
@@ -100,13 +108,14 @@
         </div>
         <div>
           <div id="nt-pages"></div>
-          <button type="button" id="nt-add" class="nt-add">＋</button>
+          <div id="nt-adds" class="nt-adds"><button type="button" id="nt-add" class="nt-add">＋본문추가</button><button type="button" id="nt-addimg" class="nt-add">＋그림삽입</button></div>
+          <input type="file" id="nt-file" accept="image/*" multiple hidden>
         </div>
       </div>
     </section>
   </main>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.min.js"></script>
-  <script src="config.js?v=202612162339"></script>
-  <script src="notice-card.js?v=202612162339"></script>
+  <script src="config.js?v=202612170004"></script>
+  <script src="notice-card.js?v=202612170004"></script>
 </body>
 </html>

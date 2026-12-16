@@ -249,6 +249,69 @@
   N.toHtml = (blocks) => (blocks || []).map((b) => b.type === "hr" ? "<hr>" : b.type === "gap" ? "<div><br></div>"
     : `<div${b.align && b.align !== "left" ? ` style="text-align:${b.align}"` : ""}>${b.type === "li" ? "• " : ""}${b.runs.map((r) => runHtml(r, b.v)).join("")}</div>`).join("");
 
+  // ---------- 그림 쪽 (12/17 사용자 "+본문추가 +그림삽입" · "그림마다 한쪽씩" · "그림을 그림 위로 드래그하면 묶음") ----------
+  //   그림 한 장 = 한 쪽, 같은 테마 · 배경 보드 테두리가 그림 둘레에. 글 칸 · 캡션 · 번호 없음. 묶음은 4장까지, 순서 = 묶은 순서(위→아래, 왼→오)
+  N.IMG = { pad: 40, gap: 16, maxH: 1280, max: 4 };
+  // 배치 후보 (순서 지킴): 잎 = 그림 번호, {r:[…]} = 좌우 나란히, {c:[…]} = 위아래
+  N.layoutsFor = function (n) {
+    const L = (i) => i;
+    if (n === 1) return [L(0)];
+    if (n === 2) return [{ r: [0, 1] }, { c: [0, 1] }];
+    if (n === 3) return [{ r: [0, 1, 2] }, { c: [0, 1, 2] }, { r: [0, { c: [1, 2] }] }, { r: [{ c: [0, 1] }, 2] }, { c: [0, { r: [1, 2] }] }, { c: [{ r: [0, 1] }, 2] }];
+    return [{ r: [0, 1, 2, 3] }, { c: [0, 1, 2, 3] }, { c: [{ r: [0, 1] }, { r: [2, 3] }] }, { r: [{ c: [0, 1] }, { c: [2, 3] }] },
+            { c: [0, { r: [1, 2, 3] }] }, { c: [{ r: [0, 1, 2] }, 3] }, { r: [0, { c: [1, 2, 3] }] }, { r: [{ c: [0, 1, 2] }, 3] }];
+  };
+  // 너비 W 일 때 높이 = s·W + c (잎 = 1/비율, 위아래 = 합, 좌우 = 높이가 같게 나눔)
+  function lin(node, asp, g) {
+    if (typeof node === "number") return { s: 1 / asp[node], c: 0 };
+    const ch = (node.r || node.c).map((k) => lin(k, asp, g));
+    if (node.c) return { s: ch.reduce((a, x) => a + x.s, 0), c: ch.reduce((a, x) => a + x.c, 0) + g * (ch.length - 1) };
+    const inv = ch.reduce((a, x) => a + 1 / x.s, 0), s = 1 / inv;
+    return { s, c: (ch.reduce((a, x) => a + x.c / x.s, 0) - g * (ch.length - 1)) * s };
+  }
+  function place(node, asp, g, x, y, w, out) {
+    if (typeof node === "number") { out[node] = { x, y, w, h: w / asp[node] }; return; }
+    const ch = (node.r || node.c);
+    if (node.c) { let yy = y; ch.forEach((k) => { const f = lin(k, asp, g), h = f.s * w + f.c; place(k, asp, g, x, yy, w, out); yy += h + g; }); return; }
+    const me = lin(node, asp, g), h = me.s * w + me.c; let xx = x;
+    ch.forEach((k) => { const f = lin(k, asp, g), wk = (h - f.c) / f.s; place(k, asp, g, xx, y, wk, out); xx += wk + g; });
+  }
+  // 가장 크게 보이는 배치 (그림 넓이 합이 가장 큰 것). W0 = 쓸 수 있는 너비, maxH = 높이 한도
+  N.bestLayout = function (asp, W0, maxH, gap) {
+    const g = gap == null ? N.IMG.gap : gap, H0 = maxH || N.IMG.maxH;
+    let best = null;
+    N.layoutsFor(asp.length).forEach((tree) => {
+      const f = lin(tree, asp, g);
+      let w = W0, h = f.s * w + f.c;
+      if (h > H0) { w = (H0 - f.c) / f.s; h = H0; }
+      if (w <= 0) return;
+      const rects = []; place(tree, asp, g, 0, 0, w, rects);
+      const area = rects.reduce((a, r) => a + r.w * r.h, 0);
+      if (!best || area > best.area + 1e-6) best = { tree, rects, w, h, area };
+    });
+    const dx = (W0 - best.w) / 2;   // 좁으면 가운데
+    best.rects = best.rects.map((r) => ({ x: r.x + dx, y: r.y, w: r.w, h: r.h }));
+    return best;
+  };
+  // 그림 쪽 자리: 보드 자리 · 너비는 다른 쪽과 같게, 안쪽 여백 안에 배치
+  N.geomImg = function (asp) {
+    const M = N.MARGIN, C = N.CONT, P = N.IMG, W = N.W;
+    const board = { x: M.l, y: C.t, w: W - M.l - M.r, h: 0 };
+    const lay = asp.length ? N.bestLayout(asp, board.w - P.pad * 2, P.maxH, P.gap) : { rects: [], w: 0, h: 200 };
+    board.h = Math.ceil(lay.h + P.pad * 2);
+    const rects = lay.rects.map((r) => ({ x: board.x + P.pad + r.x, y: board.y + P.pad + r.y, w: r.w, h: r.h }));
+    return { W, H: C.t + board.h + M.b, board, bella: null, deco: null, text: null, rects, img: true, tooLong: false };
+  };
+  // 그림 쪽 그리기: 바탕(테두리 · 종이) + 그림 (모서리 살짝 둥글게)
+  N.drawImgs = function (ctx, g, imgs) {
+    g.rects.forEach((r, k) => {
+      const im = imgs[k]; if (!im) return;
+      ctx.save(); rr(ctx, r.x, r.y, r.w, r.h, 10); ctx.clip(); ctx.drawImage(im, r.x, r.y, r.w, r.h); ctx.restore();
+    });
+  };
+  // 그림 파일 종류 (내보낼 때): 그림 쪽 = JPG, 본문 쪽 = PNG (12/17 결정)
+  N.kindOf = (pg) => (pg && pg.kind === "img" ? "jpg" : "png");
+
   window.BellaNotice = N;
   if (typeof document === "undefined" || !document.getElementById || !document.getElementById("nt-app")) return;   // 시험(node)에선 위 함수만
 
@@ -292,26 +355,34 @@
   }
   function fail(msg) { $("#nt-app").hidden = true; $("#nt-stop").hidden = false; $("#nt-stop-msg").textContent = msg; }
 
-  // ---------- 쪽: 1쪽 = 제목 + 본문 (벨라 · 장식), 2쪽부터 = 본문만 ----------
-  // pg = { i, card, stage, cv, box, title(1쪽만), body, auto(넘쳐서 저절로 생긴 쪽), g }
-  function addPage(auto) {
+  // ---------- 쪽: 1쪽 = 제목 + 본문 (벨라 · 장식), 2쪽부터 = 본문 쪽 또는 그림 쪽 ----------
+  // pg = { i, kind: 'text' | 'img', card, stage, cv, box, title(1쪽만), body(본문 쪽), imgs(그림 쪽: [{img, a}]), auto(넘쳐서 저절로 생긴 본문 쪽), g }
+  //   1쪽은 그림 못 넣음 · 순서 고정 (12/17 사용자 "첫페이지엔 이미지 못넣게"). 10장 한도에 그림 쪽 포함
+  const COPY_SVG = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>`;
+  const GRIP_SVG = `<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>`;
+  function addPage(auto, opt) {
+    const o = opt || {}, kind = o.kind || "text";
     if (S.pages.length >= N.PAGES) return null;
-    const i = S.pages.length, card = document.createElement("div");
-    card.className = "nt-card";
-    card.innerHTML = `<div class="nt-stage"><canvas class="nt-bg" width="1600" height="900"></canvas><div class="nt-textbox">
-        ${i === 0 ? `<div class="nt-tl" id="nt-title" contenteditable="true" spellcheck="false" data-ph="제목"></div>` : ""}
-        <div class="nt-bd"${i === 0 ? ` id="nt-body"` : ""} contenteditable="true" spellcheck="false"${i === 0 ? ` data-ph="본문 입력"` : ""}></div></div></div>
-      ${i > 0 ? `<button type="button" class="nt-del" hidden>×</button>` : ""}
-      <button type="button" class="nt-copy"${canCopy() ? "" : " hidden"}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>`;
-    $("#nt-pages").appendChild(card);
-    const pg = { i, card, stage: card.querySelector(".nt-stage"), cv: card.querySelector(".nt-bg"), box: card.querySelector(".nt-textbox"),
-                 title: card.querySelector(".nt-tl"), body: card.querySelector(".nt-bd"), auto: !!auto, g: null };
-    S.pages.push(pg);
-    wireEd(pg.body); if (pg.title) wireEd(pg.title);
+    const first = !S.pages.length, card = document.createElement("div");
+    card.className = "nt-card" + (kind === "img" ? " nt-imgcard" : "");
+    card.innerHTML = `<div class="nt-stage"><canvas class="nt-bg" width="1600" height="900"></canvas>${kind === "text" ? `<div class="nt-textbox">
+        ${first ? `<div class="nt-tl" id="nt-title" contenteditable="true" spellcheck="false" data-ph="제목"></div>` : ""}
+        <div class="nt-bd"${first ? ` id="nt-body"` : ""} contenteditable="true" spellcheck="false"${first ? ` data-ph="본문 입력"` : ""}></div></div>` : ""}</div>
+      ${first ? "" : `<button type="button" class="nt-grip" draggable="true">${GRIP_SVG}</button><button type="button" class="nt-del"${kind === "img" ? "" : " hidden"}>×</button>`}
+      <button type="button" class="nt-copy"${canCopy() ? "" : " hidden"}>${COPY_SVG}</button>`;
+    const at = o.at == null ? S.pages.length : Math.max(1, Math.min(S.pages.length, o.at));
+    const holder = $("#nt-pages");
+    if (at >= S.pages.length) holder.appendChild(card); else holder.insertBefore(card, S.pages[at].card);
+    const pg = { kind, card, stage: card.querySelector(".nt-stage"), cv: card.querySelector(".nt-bg"), box: card.querySelector(".nt-textbox"),
+                 title: card.querySelector(".nt-tl"), body: card.querySelector(".nt-bd"), imgs: o.imgs || [], auto: !!auto, g: null };
+    S.pages.splice(at, 0, pg);
+    S.pages.forEach((p, k) => (p.i = k));
+    if (pg.body) wireEd(pg.body); if (pg.title) wireEd(pg.title);
     const del = card.querySelector(".nt-del");
     if (del) del.onclick = () => removePage(pg);
     card.querySelector(".nt-copy").onclick = () => copyPng(pg);
-    $("#nt-add").hidden = S.pages.length >= N.PAGES;
+    wireDrag(pg);
+    addButtons();
     return pg;
   }
   function removePage(pg) {
@@ -320,14 +391,106 @@
     S.pages.splice(pg.i, 1);
     S.pages.forEach((p, k) => (p.i = k));
     if (S.field && !document.contains(S.field)) { S.field = null; S.range = null; }
-    $("#nt-add").hidden = S.pages.length >= N.PAGES;
+    addButtons();
     relayout();
   }
+  function movePage(pg, at) {   // at = 옮긴 뒤 자리 (1 이상)
+    if (pg.i === 0) return;
+    S.pages.splice(pg.i, 1);
+    at = Math.max(1, Math.min(S.pages.length, at));
+    S.pages.splice(at, 0, pg);
+    const holder = $("#nt-pages");
+    S.pages.forEach((p, k) => { p.i = k; holder.appendChild(p.card); });
+  }
+  const addButtons = () => { const full = S.pages.length >= N.PAGES; $("#nt-add").disabled = full; $("#nt-addimg").disabled = full; };
   // 복사 (12/16 사용자 "네모 두개 겹친 버튼으로 각 그림 우하단에 트랜스퍼런트 오버레이 버튼"): 쪽마다 보드 우하단 · 화면에만 (그림엔 안 들어감)
   const canCopy = () => !!(navigator.clipboard && window.ClipboardItem);
   const pageOf = (el) => S.pages.find((p) => p.card.contains(el)) || S.pages[0];
-  const hasText = (pg) => !!((pg.title ? pg.title.textContent : "") + pg.body.textContent).trim() || !!pg.body.querySelector("hr");
+  const hasText = (pg) => pg.kind === "img" ? pg.imgs.length > 0 : !!((pg.title ? pg.title.textContent : "") + pg.body.textContent).trim() || !!pg.body.querySelector("hr");
   const contentH = (pg) => pg.box.offsetHeight;
+
+  // ---------- 그림 넣기 · 끌어 옮기기 (12/17 사용자) ----------
+  // 넣는 길: [＋그림삽입] 파일 고르기 · 붙여넣기(그림일 때) · 끌어다 놓기. 한 장 = 한 쪽 (at = 넣을 자리, 없으면 끝)
+  function addImages(files, at) {
+    const room = N.PAGES - S.pages.length, list = files.filter((f) => /^image\//.test(f.type));
+    if (!list.length) return;
+    if (!room) return say("10장까지예요", true);
+    if (list.length > room) say("10장까지예요", true);
+    let pos = at == null ? S.pages.length : Math.max(1, at);
+    Promise.all(list.slice(0, room).map((f) => new Promise((ok) => {
+      const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = URL.createObjectURL(f);
+    }))).then((ims) => {
+      ims.filter(Boolean).forEach((im) => { if (addPage(false, { kind: "img", at: pos, imgs: [{ img: im, a: im.naturalWidth / im.naturalHeight }] })) pos++; });
+      relayout();
+    });
+  }
+  // 끌기: 손잡이(⠿) = 쪽 통째로 순서 바꾸기 · 그림 쪽의 그림 = 그 그림 하나 (다른 그림 쪽 위 = 묶기, 묶음 안 다른 그림 위 = 자리 바꾸기, 쪽 사이 = 따로 한 쪽)
+  const clearDrop = () => document.querySelectorAll(".nt-drop-before, .nt-drop-after, .nt-drop-merge, .nt-drop-swap").forEach((x) => x.classList.remove("nt-drop-before", "nt-drop-after", "nt-drop-merge", "nt-drop-swap"));
+  function imgAt(pg, e) {   // 그림 쪽에서 누른 자리의 그림 번호
+    const r = pg.stage.getBoundingClientRect(), k = r.width / N.W, x = (e.clientX - r.left) / k, y = (e.clientY - r.top) / k;
+    return pg.g ? pg.g.rects.findIndex((q) => x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h) : -1;
+  }
+  function wireDrag(pg) {
+    const grip = pg.card.querySelector(".nt-grip");
+    if (grip) grip.addEventListener("dragstart", (e) => { S.drag = { type: "page", pg }; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", ""); try { e.dataTransfer.setDragImage(pg.card, 20, 20); } catch (x) {} });
+    if (pg.kind === "img") {
+      pg.stage.draggable = true;
+      pg.stage.addEventListener("dragstart", (e) => {
+        const idx = imgAt(pg, e);
+        S.drag = pg.imgs.length > 1 && idx >= 0 ? { type: "img", pg, idx } : { type: "img", pg, idx: Math.max(0, idx), whole: pg.imgs.length <= 1 };
+        e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", "");
+      });
+    }
+    pg.card.addEventListener("dragend", () => { S.drag = null; clearDrop(); });
+  }
+  // 놓을 곳 판단: { tg, mode: 'before' | 'after' | 'merge' | 'swap', j }
+  function dropAt(e) {
+    const card = e.target.closest && e.target.closest(".nt-card"), tg = card && S.pages.find((p) => p.card === card);
+    if (!tg) return null;
+    const r = card.getBoundingClientRect(), fy = (e.clientY - r.top) / r.height, d = S.drag;
+    if (d && d.type === "img" && tg.kind === "img") {
+      if (tg === d.pg && tg.imgs.length > 1) { const j = imgAt(tg, e); if (j >= 0 && j !== d.idx) return { tg, mode: "swap", j }; }
+      if (tg !== d.pg && tg.imgs.length < N.IMG.max && fy > 0.2 && fy < 0.8) return { tg, mode: "merge" };
+    }
+    if (d && d.type === "page" && tg === d.pg) return null;
+    if (d && d.type === "img" && d.whole && tg === d.pg) return null;
+    return { tg, mode: tg.i === 0 || fy >= 0.5 ? "after" : "before" };
+  }
+  function wirePagesDrop() {
+    const box = $("#nt-pages");
+    box.addEventListener("dragover", (e) => {
+      const files = [...(e.dataTransfer.types || [])].includes("Files");
+      if (!S.drag && !files) return;
+      e.preventDefault(); clearDrop();
+      const t = files ? (() => { const c = e.target.closest && e.target.closest(".nt-card"), tg = c && S.pages.find((p) => p.card === c); return tg ? { tg, mode: "after" } : null; })() : dropAt(e);
+      if (t) t.tg.card.classList.add("nt-drop-" + t.mode);
+    });
+    box.addEventListener("dragleave", (e) => { if (!box.contains(e.relatedTarget)) clearDrop(); });
+    box.addEventListener("drop", (e) => {
+      const files = [...(e.dataTransfer.files || [])];
+      e.preventDefault(); clearDrop();
+      if (files.length && !S.drag) {   // 밖에서 끌어온 그림 파일
+        const c = e.target.closest && e.target.closest(".nt-card"), tg = c && S.pages.find((p) => p.card === c);
+        return addImages(files, tg ? tg.i + 1 : null);
+      }
+      const d = S.drag, t = dropAt(e); S.drag = null;
+      if (!d || !t) return;
+      const posOf = (tg, mode) => (mode === "before" ? tg.i : tg.i + 1);
+      if (d.type === "page" || d.whole) {   // 쪽 통째로
+        let at = posOf(t.tg, t.mode); if (d.pg.i < at) at--;
+        if (t.mode === "merge") { t.tg.imgs.push(...d.pg.imgs); removePage(d.pg); return; }
+        movePage(d.pg, at); relayout(); return;
+      }
+      // 묶음에서 그림 하나
+      if (t.mode === "swap") { const a = d.pg.imgs; [a[d.idx], a[t.j]] = [a[t.j], a[d.idx]]; relayout(); return; }
+      if (S.pages.length >= N.PAGES && t.mode !== "merge") return say("10장까지예요", true);
+      const im = d.pg.imgs.splice(d.idx, 1)[0];
+      if (t.mode === "merge") t.tg.imgs.push(im);
+      else addPage(false, { kind: "img", at: posOf(t.tg, t.mode), imgs: [im] });
+      if (!d.pg.imgs.length) removePage(d.pg); else relayout();
+      relayout();
+    });
+  }
 
   // ---------- 메뉴 ----------
   function drawMenus() {
@@ -361,8 +524,8 @@
   }
 
   // ---------- 고른 글자 기억 · 꾸미기 ----------
-  const eds = () => S.pages.flatMap((p) => (p.title ? [p.title, p.body] : [p.body]));
-  const bodyOf = (ed) => (ed && ed.classList.contains("nt-bd") ? ed : pageOf(ed || S.pages[0].body).body);
+  const eds = () => S.pages.flatMap((p) => (p.kind === "img" ? [] : p.title ? [p.title, p.body] : [p.body]));
+  const bodyOf = (ed) => (ed && ed.classList.contains("nt-bd") ? ed : (pageOf(ed || S.pages[0].body).body || S.pages[0].body));
   function saveSel() {
     const sel = window.getSelection();
     if (!sel || !sel.rangeCount) return;
@@ -448,7 +611,7 @@
   // 번호 다시 매기기: 같은 번호 종류가 이어진 줄은 1, 2, 3 … (쪽을 넘어가도 이어짐)
   function renumber() {
     let run = null, i = 0;
-    S.pages.forEach((pg) => lines(pg.body).forEach((x) => {
+    S.pages.filter((pg) => pg.kind === "text").forEach((pg) => lines(pg.body).forEach((x) => {
       const m = x.nodeName === "HR" ? null : N.parseMarker(lineText(x));
       if (!m || !["1.", "①", "가."].includes(m.kind)) { run = null; return; }
       i = run === m.kind ? i + 1 : 0; run = m.kind;
@@ -484,35 +647,37 @@
     let over = false;
     for (let k = 0; k < S.pages.length; k++) {
       const pg = S.pages[k];
+      if (pg.kind !== "text") continue;
       lines(pg.body);
-      // 넘치면 맨 아래 줄부터 다음 쪽 앞으로 (줄이 하나뿐이면 그대로 — 그 줄이 1280 보다 큰 경우)
+      // 넘치면 맨 아래 줄부터 다음 본문 쪽 앞으로. 바로 뒤가 본문 쪽이 아니면 (그림 쪽 · 끝) 그 자리에 새 본문 쪽 (12/17 총괄)
       while (contentH(pg) > N.PAGE_H && pg.body.children.length > 1) {
         let nx = S.pages[k + 1];
-        if (!nx) { nx = addPage(true); if (!nx) { over = true; break; } layoutPage(nx); }
+        if (!nx || nx.kind !== "text") { nx = addPage(true, { at: k + 1 }); if (!nx) { over = true; break; } layoutPage(nx); }
         nx.body.insertBefore(pg.body.lastElementChild, nx.body.firstChild);
       }
-      // 자리가 나면 다음 쪽 첫 줄을 당겨옴
+      // 자리가 나면 바로 뒤 본문 쪽 첫 줄을 당겨옴
       const nx = S.pages[k + 1];
-      while (nx && nx.body.firstElementChild && contentH(pg) <= N.PAGE_H) {
+      while (nx && nx.kind === "text" && nx.body.firstElementChild && contentH(pg) <= N.PAGE_H) {
         const ln = nx.body.firstElementChild;
         pg.body.appendChild(ln);
         if (contentH(pg) > N.PAGE_H) { nx.body.insertBefore(ln, nx.body.firstChild); break; }
       }
     }
-    // 저절로 생긴 뒤쪽 빈 쪽은 지움 (손으로 연 쪽은 × 로)
-    for (let k = S.pages.length - 1; k > 0; k--) { const pg = S.pages[k]; if (pg.auto && !hasText(pg) && pg.body.children.length <= 1) { pg.card.remove(); S.pages.splice(k, 1); } else break; }
+    // 저절로 생긴 본문 쪽이 비면 지움 (손으로 연 쪽은 × 로)
+    for (let k = S.pages.length - 1; k > 0; k--) { const pg = S.pages[k]; if (pg.kind === "text" && pg.auto && !hasText(pg) && pg.body.children.length <= 1 && !pg.body.contains(document.activeElement)) { pg.card.remove(); S.pages.splice(k, 1); } }
     S.pages.forEach((p, k) => (p.i = k));
-    $("#nt-add").hidden = S.pages.length >= N.PAGES;
+    addButtons();
     if (keep && keep.n && document.contains(keep.n)) {   // 커서가 다른 쪽으로 넘어간 줄에 있으면 그 쪽에서 계속
       try { const r = document.createRange(); r.setStart(keep.n, Math.min(keep.o, (keep.n.nodeValue || keep.n.childNodes || "").length)); r.collapse(true);
         const ed = eds().find((e) => e.contains(keep.n)); if (ed && document.activeElement !== ed) ed.focus();
         sel.removeAllRanges(); sel.addRange(r); } catch (e) {}
     }
-    return over;   // 10쪽이 다 차서 더 못 넘김
+    return over;   // 10장이 다 차서 더 못 넘김
   }
 
   // ---------- 쪽 자리 잡기 · 그리기 ----------
   function layoutPage(pg) {
+    if (pg.kind === "img") return;
     const P = N.paper(S.paper);
     pg.stage.style.setProperty("--ink", P.text); pg.stage.style.setProperty("--ink-title", P.title);
     pg.stage.style.setProperty("--tp", `${N.SIZE.title}px`); pg.stage.style.setProperty("--bp", `${N.SIZE.body}px`);
@@ -520,6 +685,16 @@
     pg.box.style.left = box.x0 + "px"; pg.box.style.width = box.w + "px";
   }
   function paintPage(pg) {
+    if (pg.kind === "img") {
+      const L = N.geomImg(pg.imgs.map((x) => x.a));
+      pg.g = L;
+      pg.stage.style.height = L.H + "px";
+      pg.cv.width = N.W; pg.cv.height = L.H;
+      const ctx = pg.cv.getContext("2d");
+      N.drawBase(ctx, baseOpt(pg)); N.drawImgs(ctx, L, pg.imgs.map((x) => x.img));
+      fit(pg);
+      return false;
+    }
     const L = geomOf(pg, contentH(pg));
     pg.g = L;
     pg.box.style.top = L.text.top + "px";
@@ -545,7 +720,7 @@
   }
   function baseOpt(pg) {
     return { g: pg.g, paper: S.paper, imgs: pg.i === 0 ? { bella: S.theme.img, deco: S.theme.decoImg } : {},
-             bodyTop: pg.g.text.top + pg.body.offsetTop, lh: N.SIZE.body * N.SIZE.lh };
+             bodyTop: pg.g.text ? pg.g.text.top + pg.body.offsetTop : pg.g.board.y + 40, lh: N.SIZE.body * N.SIZE.lh, textX: pg.g.text ? pg.g.text.x0 : pg.g.board.x + 40 };
   }
   // 판(1600)을 화면 너비에 맞춰 줄여 보임 — 글 자리 · 줄바꿈은 1600 기준 그대로
   function fit(pg) {
@@ -554,7 +729,7 @@
     pg.card.style.height = Math.ceil((pg.g ? pg.g.H : 900) * k) + "px";
     const cp = pg.card.querySelector(".nt-copy");   // 복사 아이콘 = 보드 우하단 안쪽
     if (cp && pg.g) { const B = pg.g.board; cp.style.right = ((N.W - B.x - B.w + 18) * k) + "px"; cp.style.top = ((B.y + B.h - 18) * k - 38) + "px"; }
-    const add = $("#nt-add"), g = S.pages[0].g;   // [＋] = 보드 너비
+    const add = $("#nt-adds"), g = S.pages[0].g;   // [＋본문추가] [＋그림삽입] = 보드 너비
     if (g) { add.style.marginLeft = (g.board.x / N.W * 100) + "%"; add.style.width = (g.board.w / N.W * 100) + "%"; }
   }
   const fitAll = () => S.pages.forEach(fit);
@@ -563,6 +738,12 @@
   function render(pg) {
     const cv = document.createElement("canvas"); cv.width = N.W; cv.height = pg.g.H;
     const ctx = cv.getContext("2d");
+    if (pg.kind === "img") {
+      const base = document.createElement("canvas"); base.width = N.W; base.height = pg.g.H;
+      const bx = base.getContext("2d"); N.drawBase(bx, baseOpt(pg)); N.drawImgs(bx, pg.g, pg.imgs.map((x) => x.img));
+      ctx.fillStyle = N.paper(S.paper).bg; ctx.fillRect(0, 0, N.W, pg.g.H); ctx.drawImage(base, 0, 0);
+      return cv;
+    }
     N.drawBase(ctx, baseOpt(pg));
     const sr = pg.stage.getBoundingClientRect(), k = sr.width / N.W;
     const X = (v) => (v - sr.left) / k, Y = (v) => (v - sr.top) / k;
@@ -595,21 +776,22 @@
     });
     return cv;
   }
-  const sendPages = () => S.pages.filter((p) => p.i === 0 || hasText(p));   // 빈 이어 쓰기 쪽은 그림에서 뺌
-  const toB64 = (cv) => { const u = cv.toDataURL("image/png"); return u.slice(u.indexOf(",") + 1); };
-  const toBlob = (cv) => new Promise((ok) => cv.toBlob(ok, "image/png"));
+  const sendPages = () => S.pages.filter((p) => p.i === 0 || hasText(p));   // 빈 본문 쪽 · 빈 그림 쪽은 뺌
+  const MIME = { png: "image/png", jpg: "image/jpeg" };
+  const toB64 = (cv, kind) => { const u = cv.toDataURL(MIME[kind || "png"], 0.9); return u.slice(u.indexOf(",") + 1); };
+  const toBlob = (cv, kind) => new Promise((ok) => cv.toBlob(ok, MIME[kind || "png"], 0.9));
 
   // 기록: title · pages(쪽마다 블록) · blocks(전부 이어서)
-  function model() {
-    const pages = S.pages.map((p) => N.readEditor(p.body));
-    return { v: 3, title: N.readTitle(S.pages[0].title), pages, blocks: pages.flat() };
+  function model() {   // 그림 쪽은 장 수만 (원본 그림은 브라우저에만)
+    const pages = S.pages.map((p) => (p.kind === "img" ? { img: p.imgs.length } : N.readEditor(p.body)));
+    return { v: 4, title: N.readTitle(S.pages[0].title), pages, blocks: pages.filter(Array.isArray).flat() };
   }
   function restore() {
     try {
       const d = JSON.parse(sessionStorage.getItem("notice_draft") || "null");
       if (!d || !d.model) return;
       S.pages[0].title.innerHTML = N.toHtml([{ type: "p", align: d.model.title.align, runs: d.model.title.runs, v: "--tp" }]);
-      const pages = d.model.pages || [d.model.blocks || []];
+      const pages = (d.model.pages || [d.model.blocks || []]).filter(Array.isArray);   // 그림 쪽은 되살리지 않음 (원본은 그 탭에만)
       pages.forEach((bl, k) => { const pg = S.pages[k] || addPage(); if (pg) pg.body.innerHTML = N.toHtml(bl); });
       S.mention = d.mention || "";
       const t = S.themes.find((x) => x.id === d.theme); if (t) S.theme = t;
@@ -621,8 +803,14 @@
   function wireEd(ed) {
     ed.addEventListener("input", relayout);
     ed.addEventListener("focus", () => (S.field = ed));
-    ed.addEventListener("paste", (e) => { e.preventDefault(); const t = (e.clipboardData || window.clipboardData).getData("text/plain") || ""; document.execCommand("insertText", false, ed.classList.contains("nt-tl") ? t.replace(/\s*\n\s*/g, " ") : t); });
-    ed.addEventListener("drop", (e) => e.preventDefault());
+    ed.addEventListener("paste", (e) => {
+      e.preventDefault();
+      const cd = e.clipboardData || window.clipboardData, files = [...(cd.files || [])].filter((f) => /^image\//.test(f.type));
+      if (files.length) return addImages(files, pageOf(ed).i + 1);   // 그림이면 이 쪽 뒤에 그림 쪽 (1쪽 안에는 안 넣음)
+      const t = cd.getData("text/plain") || "";
+      document.execCommand("insertText", false, ed.classList.contains("nt-tl") ? t.replace(/\s*\n\s*/g, " ") : t);
+    });
+    ed.addEventListener("drop", (e) => { if (![...(e.dataTransfer.types || [])].includes("Files")) e.preventDefault(); });   // 파일은 쪽 목록이 받음
     if (ed.classList.contains("nt-tl")) ed.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); S.pages[0].body.focus(); } });   // 제목은 한 칸
     else ed.addEventListener("keydown", onEnter);
   }
@@ -645,6 +833,9 @@
     $("#nt-hr").onclick = () => { S.field = bodyOf(S.field); cmd("insertHorizontalRule"); };
     document.querySelectorAll("[data-align]").forEach((b) => (b.onclick = () => cmd({ left: "justifyLeft", center: "justifyCenter", right: "justifyRight" }[b.dataset.align])));
     $("#nt-add").onclick = () => { const pg = addPage(false); if (!pg) return; relayout(); pg.body.focus(); S.field = pg.body; };
+    $("#nt-addimg").onclick = () => $("#nt-file").click();
+    $("#nt-file").onchange = (e) => { addImages([...e.target.files]); e.target.value = ""; };
+    wirePagesDrop();
     $("#nt-send").onclick = send;
     $("#nt-save").onclick = savePng;
 
@@ -667,7 +858,7 @@
     if (!confirm(`전송할까요?\n${opt("#nt-ch")}${mention ? ` · ${opt("#nt-mention")}` : ""}${pgs.length > 1 ? ` · ${pgs.length}장` : ""}`)) return;
     const b = $("#nt-send"); b.disabled = true; say("전송 중…");
     try {
-      const all = pgs.map((p) => toB64(render(p)));
+      const all = pgs.map((p) => toB64(render(p), N.kindOf(p)));   // 본문 쪽 PNG · 그림 쪽 JPG
       if (all.some((x) => x.length > 8 * 1024 * 1024 * 4 / 3)) throw new Error("그림이 너무 커요 (한 장 8MB 까지)");
       const id = await rpc("notice_post", { sess: S.sess, theme: S.theme.id, title_: title, body_: JSON.stringify(m), message_: mention, png_b64: all[0], ch, paper_: S.paper, more_b64: all.slice(1) });
       say("보냈어요");
@@ -676,15 +867,15 @@
     b.disabled = S.tooLong;
   }
   // 내보내기 (12/16 사용자 "완성된 공지카드 내보내기 버튼도 … 카톡방에도"): 쪽마다 PNG (공지카드-날짜-시각-1.png …)
-  const fileName = (k, n) => { const d = new Date(Date.now() + 9 * 3600e3).toISOString(); return `공지카드-${d.slice(0, 10).replace(/-/g, "")}-${d.slice(11, 16).replace(":", "")}-${k + 1}.png`; };   // 12/16 사용자 "한번에 내보내기해서 이름 뒤에 -1, -2, -3 붙여주면" — 한 쪽이어도 -1
+  const fileName = (k, kind) => { const d = new Date(Date.now() + 9 * 3600e3).toISOString(); return `공지카드-${d.slice(0, 10).replace(/-/g, "")}-${d.slice(11, 16).replace(":", "")}-${k + 1}.${kind}`; };   // 12/16 사용자 "한번에 내보내기해서 이름 뒤에 -1, -2, -3 붙여주면" — 한 쪽이어도 -1
   async function savePng() {
     if (!ready()) return;
     const pgs = sendPages();
     for (let k = 0; k < pgs.length; k++) {
-      const b = await toBlob(render(pgs[k]));
+      const kind = N.kindOf(pgs[k]), b = await toBlob(render(pgs[k]), kind);
       if (!b) return say("그림을 만들지 못했어요", true);
       const a = document.createElement("a"), url = URL.createObjectURL(b);
-      a.href = url; a.download = fileName(k, pgs.length); document.body.appendChild(a); a.click(); a.remove();
+      a.href = url; a.download = fileName(k, kind); document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
       if (k < pgs.length - 1) await new Promise((ok) => setTimeout(ok, 350));   // 여러 장을 브라우저가 막지 않게 조금씩
     }
@@ -694,7 +885,7 @@
   async function copyPng(pg) {
     if (!ready()) return;
     try {
-      const b = await toBlob(render(pg));
+      const b = await toBlob(render(pg), "png");   // 클립보드는 PNG 만 받음
       await navigator.clipboard.write([new ClipboardItem({ "image/png": b })]);
       say(S.pages.length > 1 ? `${pg.i + 1}쪽 복사했어요` : "복사했어요");
     } catch (e) { say("복사가 안 돼요", true); }
