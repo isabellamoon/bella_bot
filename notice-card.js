@@ -277,9 +277,11 @@
   }
   function drawPalette() {
     const sw = ([n, c]) => `<button type="button" class="nt-sw" data-c="${esc(c)}" title="${esc(n)}" style="background:${esc(c)}"></button>`;
-    $("#nt-pal").innerHTML = N.paletteFor(S.paper).map(sw).join("")
-      + `<span class="nt-free"><button type="button" class="nt-sw nt-plus" id="nt-free-btn"${S.freeUsed ? ` style="background:${esc(S.free)}"` : ""}>＋</button><input type="color" id="nt-free-pick" value="${esc(S.free)}" tabindex="-1" aria-hidden="true"></span>
-         <button type="button" class="nt-sw nt-reset" data-c="">기본</button>`;
+    // 맨 앞 = 기본색 (12/16 사용자 "맨 앞 테마색을 지우고 그걸 기본색으로"): 지금 배경의 기본 글자색, 누르면 기본 글자색으로 되돌림. 순서 = 기본색 · 8색 · [＋]
+    const P = N.paper(S.paper);
+    $("#nt-pal").innerHTML = `<button type="button" class="nt-sw" data-c="" title="기본색" style="background:${esc(P.text)}"></button><span class="nt-sep"></span>`
+      + N.paletteFor(S.paper).map(sw).join("")
+      + `<span class="nt-free"><button type="button" class="nt-sw nt-plus" id="nt-free-btn"${S.freeUsed ? ` style="background:${esc(S.free)}"` : ""}>＋</button><input type="color" id="nt-free-pick" value="${esc(S.free)}" tabindex="-1" aria-hidden="true"></span>`;
     keepSel($("#nt-pal"));
     document.querySelectorAll(".nt-sw[data-c]").forEach((b) => (b.onclick = () => color(b.dataset.c)));
     // 자유 색 (12/16 사용자 "+버튼 대신에 걍 선택한 색상으로 바꿔서 띄워주되 원 안에 + 그대로 … 헥스는 우리만 알면 되지"):
