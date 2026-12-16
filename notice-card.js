@@ -261,9 +261,12 @@
   function drawMenus() {
     $("#nt-theme").innerHTML = S.themes.map((t) => `<option value="${t.id}" ${t === S.theme ? "selected" : ""}>${esc(t.name)}${t.id === S.info.default_theme ? " (기본)" : ""}</option>`).join("");
     $("#nt-paper").innerHTML = Object.entries(N.PAPERS).map(([k, p]) => `<option value="${k}" ${k === S.paper ? "selected" : ""}>${esc(p.name)}</option>`).join("");
-    const L = S.info.channels || [], sel = $("#nt-ch");
-    sel.hidden = !L.length; $("#nt-ch-none").hidden = !!L.length;
-    sel.innerHTML = L.map((c) => `<option value="${esc(c.id)}" ${c.is_default ? "selected" : ""}>#${esc(c.name)}</option>`).join("");
+    // 올릴 곳: 봇이 넘긴 공지 후보. 없으면 공지사항 채널 (봇이 있으면 그것, 없으면 만듦)
+    const L = S.info.channels || [];
+    $("#nt-ch").innerHTML = L.length ? L.map((c) => `<option value="${esc(c.id)}" ${c.is_default ? "selected" : ""}>#${esc(c.name)}</option>`).join("") : `<option value="">#공지사항</option>`;
+    // 멘션 (12/16 사용자 "함께 보낼 글은 … 필요 없어 … 그냥 차라리 멘션 대상 입력. 메뉴로 고정"): 없음 · @everyone · @here · 봇이 넘긴 역할
+    $("#nt-mention").innerHTML = `<option value="">없음</option><option>@everyone</option><option>@here</option>`
+      + (S.info.roles || []).map((r) => `<option value="&lt;@&amp;${esc(r.id)}&gt;">@${esc(r.name)}</option>`).join("");
     drawPalette();
   }
   function drawPalette() {
@@ -272,13 +275,13 @@
     $("#nt-pal").innerHTML = sw(pal[0]) + `<span class="nt-sep"></span>` + pal.slice(1).map(sw).join("")
       + `<button type="button" class="nt-sw nt-plus" id="nt-free-btn" title="자유 색">＋</button>
          <button type="button" class="nt-sw nt-reset" data-c="" title="종이의 기본 글자색">기본</button>
-         <span id="nt-free" hidden><input type="color" id="nt-free-pick" value="${esc(S.free)}"><input type="text" id="nt-free-hex" value="${esc(S.free)}" maxlength="7" placeholder="#RRGGBB" spellcheck="false"><button type="button" id="nt-free-ok">칠하기</button></span>`;
+         <span id="nt-free" hidden><input type="color" id="nt-free-pick" value="${esc(S.free)}"><input type="text" id="nt-free-hex" value="${esc(S.free)}" maxlength="7" placeholder="#RRGGBB" spellcheck="false"><button type="button" id="nt-free-ok">적용</button></span>`;
     keepSel($("#nt-pal"));
     document.querySelectorAll(".nt-sw[data-c]").forEach((b) => (b.onclick = () => color(b.dataset.c)));
     $("#nt-free-btn").onclick = () => { const f = $("#nt-free"); f.hidden = !f.hidden; };
     $("#nt-free-pick").oninput = (e) => { S.free = e.target.value; $("#nt-free-hex").value = S.free; };
     $("#nt-free-hex").oninput = (e) => { const h = N.hex(e.target.value); if (h) { S.free = h; $("#nt-free-pick").value = h; } };
-    $("#nt-free-ok").onclick = () => { const h = N.hex($("#nt-free-hex").value); if (!h) return say("색은 #RRGGBB 처럼 넣어 주세요", true); S.free = h; color(h); };
+    $("#nt-free-ok").onclick = () => { const h = N.hex($("#nt-free-hex").value); if (!h) return say("#RRGGBB", true); S.free = h; color(h); };
   }
 
   // ---------- 고른 글자 기억 · 꾸미기 ----------
@@ -300,7 +303,7 @@
   function color(c) {
     useSel();
     const sel = window.getSelection();
-    if (!sel || sel.isCollapsed) { say("먼저 칠할 글자를 고르세요", true); return; }
+    if (!sel || sel.isCollapsed) { say("글자를 먼저 고르세요", true); return; }
     try { document.execCommand("foreColor", false, c || "#000001"); } catch (e) {}
     if (!c) {   // 기본 글자색 = 종이 색 따름: 고른 곳의 색 표시를 걷어냄
       (S.field || $("#nt-body")).querySelectorAll("font[color], span[style]").forEach((el) => {
@@ -346,7 +349,7 @@
     $("#nt-send").disabled = L.tooLong; $("#nt-save").disabled = L.tooLong; $("#nt-copy").disabled = L.tooLong;
     const m = model(), low = N.colorsUsed(m).filter((c) => N.lowColor(c, S.paper));
     $("#nt-low").hidden = !low.length;
-    try { sessionStorage.setItem("notice_draft", JSON.stringify({ model: m, message: $("#nt-message").value, theme: S.theme.id, paper: S.paper })); } catch (e) {}
+    try { sessionStorage.setItem("notice_draft", JSON.stringify({ model: m, mention: $("#nt-mention").value, theme: S.theme.id, paper: S.paper })); } catch (e) {}
   }
   function baseOpt() {
     const body = $("#nt-body");
@@ -406,10 +409,11 @@
       if (!d || !d.model) return;
       $("#nt-title").innerHTML = N.toHtml([{ type: "p", align: d.model.title.align, runs: d.model.title.runs }]);
       $("#nt-body").innerHTML = N.toHtml(d.model.blocks);
-      $("#nt-message").value = d.message || "";
+      S.mention = d.mention || "";
       const t = S.themes.find((x) => x.id === d.theme); if (t) S.theme = t;
       if (N.PAPERS[d.paper]) S.paper = d.paper;
       drawMenus();
+      if ([...$("#nt-mention").options].some((o) => o.value === S.mention)) $("#nt-mention").value = S.mention;
     } catch (e) {}
   }
   function wire() {
@@ -421,7 +425,7 @@
     });
     $("#nt-title").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("#nt-body").focus(); } });   // 제목은 한 칸
     document.addEventListener("selectionchange", saveSel);
-    $("#nt-message").oninput = relayout;
+    $("#nt-mention").onchange = relayout;
     keepSel($("#nt-menu"));
     $("#nt-theme").onchange = (e) => { S.theme = S.themes.find((t) => String(t.id) === e.target.value); drawPalette(); relayout(); };
     $("#nt-paper").onchange = (e) => { S.paper = e.target.value; drawPalette(); relayout(); };
@@ -440,17 +444,17 @@
     const m = model(), title = m.title.runs.map((r) => r.t).join("").trim();
     if (!title && !m.blocks.some((b) => b.type === "p" || b.type === "li")) return say("제목이나 본문을 넣어 주세요", true);
     if (S.tooLong) return say("글이 너무 길어요", true);
-    const L = S.info.channels || [], ch = L.length ? $("#nt-ch").value : "";
+    const L = S.info.channels || [], ch = L.length ? $("#nt-ch").value : "", mention = $("#nt-mention").value;
     if (L.length && !ch) return say("올릴 곳을 골라 주세요", true);
-    const where = L.length ? `#${(L.find((c) => c.id === ch) || {}).name || ""}` : "공지사항 채널 (없으면 새로 만듦)";
-    if (!confirm(`이 카드를 올릴까요?\n올릴 곳: ${where}\n벨라 테마: ${S.theme.name} · 종이: ${N.paper(S.paper).name}${$("#nt-message").value.trim() ? "\n함께 보낼 글도 같이 올라가요" : ""}`)) return;
+    const opt = (id) => { const o = $(id).selectedOptions[0]; return o ? o.textContent : ""; };
+    if (!confirm(`올릴까요?\n${opt("#nt-ch")}${mention ? ` · ${opt("#nt-mention")}` : ""}`)) return;
     const b = $("#nt-send"); b.disabled = true; say("올리는 중…");
     try {
       window.getSelection().removeAllRanges();
       const url = render().toDataURL("image/png"), b64 = url.slice(url.indexOf(",") + 1);
       if (b64.length > 8 * 1024 * 1024 * 4 / 3) throw new Error("그림이 너무 커요 (8MB 까지)");
-      const id = await rpc("notice_post", { sess: S.sess, theme: S.theme.id, title_: title, body_: JSON.stringify(m), message_: $("#nt-message").value, png_b64: b64, ch, paper_: S.paper });
-      say(`보냈어요 (${id}번) — 봇이 곧 디스코드에 올려요.`);
+      const id = await rpc("notice_post", { sess: S.sess, theme: S.theme.id, title_: title, body_: JSON.stringify(m), message_: mention, png_b64: b64, ch, paper_: S.paper });
+      say("보냈어요");
       showPosts();
     } catch (e) { say(e.message, true); }
     b.disabled = S.tooLong;
@@ -471,7 +475,7 @@
       const a = document.createElement("a"), url = URL.createObjectURL(b);
       a.href = url; a.download = fileName(); document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
-      say(`내려받았어요 — ${a.download}`);
+      say("내려받았어요");
     }, "image/png");
   }
   async function copyPng() {
@@ -479,8 +483,8 @@
     try {
       const b = await new Promise((ok) => render().toBlob(ok, "image/png"));
       await navigator.clipboard.write([new ClipboardItem({ "image/png": b })]);
-      say("그림을 복사했어요 — 카톡 · 디스코드 입력칸에 붙여넣기 하면 돼요.");
-    } catch (e) { say("그림 복사가 막혔어요 — [내려받기]로 받아 주세요", true); }
+      say("복사했어요");
+    } catch (e) { say("복사가 안 돼요", true); }
   }
   async function showPosts() {
     try {

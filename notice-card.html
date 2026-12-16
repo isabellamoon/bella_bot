@@ -6,10 +6,10 @@
   <meta name="color-scheme" content="dark">
   <meta name="robots" content="noindex">
   <link rel="icon" href="assets/avatar.png">
-  <title>공지 카드 쓰기 — 버추얼 벨라</title>
+  <title>공지 카드 — 버추얼 벨라</title>
   <!-- 글꼴: Pretendard 웹폰트 (무료 공개, OFL) — 어느 기기에서 써도 같은 글꼴로 카드가 그려지게 -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-  <link rel="stylesheet" href="style.css?v=202612162323">
+  <link rel="stylesheet" href="style.css?v=202612162326">
   <style>
     /* 왼쪽 = 두 줄 메뉴, 오른쪽 = 카드 그 자체 (카드 글 자리에 바로 씀). 모바일은 메뉴 위 · 카드 아래 */
     .nt-wrap { max-width: 1500px; margin: 0 auto; padding: 16px; }
@@ -22,7 +22,6 @@
     .nt-lab { font-size: 12px; color: var(--muted); margin: 8px 0 4px; display: block; }
     .nt-row select { width: 100%; box-sizing: border-box; }
     .nt-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    #nt-message { width: 100%; box-sizing: border-box; min-height: 64px; resize: vertical; font-family: inherit; }
     .nt-sw { width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 2px solid var(--line); cursor: pointer; }
     .nt-plus, .nt-reset { width: auto; min-width: 26px; padding: 0 8px; border-radius: 13px; background: transparent; color: inherit; }
     .nt-sep { display: inline-block; width: 1px; height: 22px; background: var(--line); margin: 0 4px; }
@@ -32,7 +31,6 @@
     #nt-msg { min-height: 1.4em; margin: 8px 0 0; }
     #nt-msg.bad { color: #f87171; }
     #nt-posts { margin-top: 8px; font-size: 13px; color: var(--muted); }
-    .nt-help { font-size: 12px; color: var(--muted); margin: 4px 0 0; }
     /* 카드: 판 1600 을 화면 너비로 줄여 보임 (transform), 글 자리 · 줄바꿈은 1600 기준 */
     #nt-card { position: relative; width: 100%; overflow: hidden; }
     #nt-stage { position: absolute; left: 0; top: 0; width: 1600px; transform-origin: 0 0; }
@@ -44,26 +42,25 @@
     #nt-body hr { border: 0; height: 2px; margin: calc(var(--bp) * .3) 0; background: linear-gradient(90deg, transparent, #e6c36a 15%, #e6c36a 85%, transparent); }
     #nt-title:empty::before, #nt-body:empty::before { content: attr(data-ph); opacity: .45; pointer-events: none; }
     #nt-title:focus, #nt-body:focus { box-shadow: 0 0 0 2px rgba(167, 139, 250, .35); border-radius: 6px; }
-    #nt-low { color: #fbbf24; margin: 0 0 6px; font-size: 13px; }
+    #nt-low { color: #fbbf24; margin-left: 4px; }
     #nt-long { color: #f87171; font-weight: 700; }
   </style>
 </head>
 <body>
   <main class="nt-wrap">
     <section id="nt-stop" class="card center" hidden>
-      <h2>공지 카드 쓰기</h2>
+      <h2>공지 카드</h2>
       <p id="nt-stop-msg" class="muted"></p>
     </section>
     <section id="nt-app" hidden>
       <div class="card" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-        <h2 style="margin:0">공지 카드 쓰기</h2><span class="muted small" id="nt-who"></span>
-        <span class="muted small">오른쪽 카드의 제목 · 본문 자리를 눌러 바로 써요.</span>
+        <h2 style="margin:0">공지 카드</h2><span class="muted small" id="nt-who"></span>
       </div>
       <div class="nt-grid">
         <div class="card" id="nt-menu">
           <div class="nt-row">
             <div class="nt-pair">
-              <label><span class="nt-lab">벨라 테마</span><select id="nt-theme"></select></label>
+              <label><span class="nt-lab">테마</span><select id="nt-theme"></select></label>
               <label><span class="nt-lab">종이</span><select id="nt-paper"></select></label>
             </div>
             <div class="nt-tools">
@@ -78,23 +75,19 @@
             </div>
           </div>
           <div class="nt-row">
-            <span class="nt-lab">글자색 <span class="muted">(맨 앞 = 테마 색)</span></span>
+            <span class="nt-lab">색 <b id="nt-low" hidden title="종이와 비슷한 색">!</b></span>
             <div class="nt-tools" id="nt-pal"></div>
-            <p class="nt-help">글자를 고른 뒤 누르면 카드에 바로 보여요. 정렬은 커서가 있는 줄마다예요. 붙여넣기는 글자만 들어가요.</p>
-            <label for="nt-message" class="nt-lab">함께 보낼 글 <span class="muted">(그림 위 일반 글 — @everyone · @역할 알림 · 링크)</span></label>
-            <textarea id="nt-message" maxlength="1800"></textarea>
-            <label for="nt-ch" class="nt-lab">올릴 곳</label>
-            <select id="nt-ch"></select>
-            <p class="nt-help" id="nt-ch-none" hidden>공지사항 채널에 올려요 (없으면 새로 만들어요)</p>
+            <div class="nt-pair">
+              <label><span class="nt-lab">멘션</span><select id="nt-mention"></select></label>
+              <label><span class="nt-lab">올릴 곳</span><select id="nt-ch"></select></label>
+            </div>
             <p style="margin-top:12px"><button type="button" class="primary" id="nt-send">올리기</button> <span id="nt-long" hidden>글이 너무 길어요</span></p>
-            <p class="nt-tools"><span class="nt-lab" style="margin:0">내보내기</span><button type="button" id="nt-save">⤓ 내려받기 (PNG)</button><button type="button" id="nt-copy">⧉ 그림 복사</button></p>
-            <p class="nt-help">디스코드 말고 카톡방 등에 올릴 때 — 올리는 그림과 같은 카드예요.</p>
+            <p class="nt-tools"><button type="button" id="nt-save">⤓ 내려받기</button><button type="button" id="nt-copy">⧉ 복사</button></p>
             <p id="nt-msg"></p>
             <div id="nt-posts"></div>
           </div>
         </div>
         <div>
-          <p id="nt-low" hidden>바탕에 잘 안 보여요 — 종이와 비슷한 색을 쓴 글자가 있어요</p>
           <div id="nt-card">
             <div id="nt-stage">
               <canvas id="nt-bg" width="1600" height="900"></canvas>
@@ -109,7 +102,7 @@
     </section>
   </main>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.min.js"></script>
-  <script src="config.js?v=202612162323"></script>
-  <script src="notice-card.js?v=202612162323"></script>
+  <script src="config.js?v=202612162326"></script>
+  <script src="notice-card.js?v=202612162326"></script>
 </body>
 </html>
