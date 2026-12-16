@@ -7,7 +7,7 @@
   <meta name="robots" content="noindex">
   <link rel="icon" href="assets/avatar.png">
   <title>공지 카드 쓰기 — 버추얼 벨라</title>
-  <link rel="stylesheet" href="style.css?v=202612162305">
+  <link rel="stylesheet" href="style.css?v=202612162309">
   <style>
     /* 왼쪽 편집기 · 오른쪽 실시간 미리보기 (모바일은 위 · 아래) */
     .nt-wrap { max-width: 1400px; margin: 0 auto; padding: 16px; }
@@ -16,7 +16,19 @@
     .nt-ed label { display: block; margin: 10px 0 4px; font-size: 13px; color: var(--muted); }
     .nt-ed input[type=text], .nt-ed textarea { width: 100%; box-sizing: border-box; }
     .nt-ed textarea { resize: vertical; font-family: inherit; line-height: 1.5; }
+    .nt-edit { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #1b1f44; color: #f3f0ff; line-height: 1.5; outline: none; overflow-wrap: anywhere; }
+    .nt-edit:focus { border-color: var(--accent); }
+    .nt-edit:empty::before { content: attr(data-ph); color: var(--muted); }
+    .nt-one { font-weight: 700; color: #e6c36a; font-size: 18px; white-space: nowrap; overflow-x: auto; }
     #nt-body { min-height: 260px; }
+    #nt-body hr { border: 0; border-top: 2px solid #e6c36a; margin: 10px 0; }
+    .nt-sw { width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 2px solid var(--line); cursor: pointer; }
+    .nt-plus, .nt-reset { width: auto; min-width: 26px; padding: 0 8px; border-radius: 13px; background: transparent; color: inherit; }
+    .nt-sep { display: inline-block; width: 1px; height: 22px; background: var(--line); margin: 0 4px; }
+    #nt-free { display: inline-flex; gap: 4px; align-items: center; }
+    #nt-free input[type=color] { width: 34px; height: 28px; padding: 0; border: 0; background: none; }
+    #nt-free input[type=text] { width: 7.5em; }
+    #nt-low { color: #fbbf24; margin: 4px 0 8px; font-size: 13px; }
     #nt-message { min-height: 70px; }
     .nt-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
     #nt-themes { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
@@ -47,21 +59,23 @@
         <div class="card nt-ed">
           <label>테마</label>
           <div id="nt-themes"></div>
-          <label for="nt-title">제목</label>
-          <input id="nt-title" type="text" maxlength="200" placeholder="서버 이전 안내">
-          <label for="nt-body">본문</label>
-          <div class="nt-tools">
-            <button type="button" id="nt-bold"><b>굵게</b></button>
-            <button type="button" id="nt-under"><u>밑줄</u></button>
-            <button type="button" id="nt-strike"><s>취소선</s></button>
-            <button type="button" id="nt-gold">금색</button>
-            <button type="button" id="nt-lav">라벤더</button>
-            <button type="button" id="nt-li">• 목록</button>
-            <button type="button" id="nt-hr">― 구분선</button>
+          <div id="nt-tools">
+            <div class="nt-tools">
+              <button type="button" id="nt-bold"><b>굵게</b></button>
+              <button type="button" id="nt-under"><u>밑줄</u></button>
+              <button type="button" id="nt-strike"><s>취소선</s></button>
+              <button type="button" id="nt-li">• 목록</button>
+              <button type="button" id="nt-hr">― 구분선</button>
+              <span class="nt-sep"></span>
+              <button type="button" data-align="left" title="왼쪽 정렬">왼쪽</button><button type="button" data-align="center" title="가운데 정렬">가운데</button><button type="button" data-align="right" title="오른쪽 정렬">오른쪽</button>
+            </div>
+            <div class="nt-tools" id="nt-pal"></div>
           </div>
-          <div class="nt-tools"><span class="muted small">정렬</span><button type="button" data-align="left">왼쪽</button><button type="button" data-align="center">가운데</button><button type="button" data-align="right">오른쪽</button></div>
-          <textarea id="nt-body" maxlength="4000" placeholder="줄바꿈은 그대로 들어가요"></textarea>
-          <p class="nt-help">굵게 · 밑줄 · 취소선 · 금색 · 라벤더는 제목이나 본문에서 글자를 고른 뒤 눌러요. 정렬은 커서가 있는 줄(고른 줄)마다 — 제목 칸에 커서를 두고 누르면 제목이 정렬돼요.</p>
+          <p class="nt-help">글자를 고른 뒤 누르면 제목 · 본문에 바로 보여요. 정렬은 커서가 있는 줄마다예요. 붙여넣기는 글자만 들어가요.</p>
+          <label>제목</label>
+          <div id="nt-title" class="nt-edit nt-one" contenteditable="true" spellcheck="false" data-ph="서버 이전 안내"></div>
+          <label>본문</label>
+          <div id="nt-body" class="nt-edit" contenteditable="true" spellcheck="false" data-ph="줄바꿈은 그대로 들어가요"></div>
           <label for="nt-message">함께 보낼 글 <span class="muted small">(그림 위 일반 글 — @everyone · @역할 알림 · 링크)</span></label>
           <textarea id="nt-message" maxlength="1800"></textarea>
           <label for="nt-ch">올릴 곳</label>
@@ -73,13 +87,14 @@
         </div>
         <div class="card nt-pv">
           <label class="muted small">미리보기 (올라가는 그림 그대로)</label>
+          <p id="nt-low" hidden>바탕에 잘 안 보여요 — 어두운 색을 쓴 글자가 있어요</p>
           <canvas id="nt-canvas" width="1600" height="900"></canvas>
         </div>
       </div>
     </section>
   </main>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.min.js"></script>
-  <script src="config.js?v=202612162305"></script>
-  <script src="notice-card.js?v=202612162305"></script>
+  <script src="config.js?v=202612162309"></script>
+  <script src="notice-card.js?v=202612162309"></script>
 </body>
 </html>
