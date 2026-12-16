@@ -793,7 +793,10 @@ ${b.dataset.what}`)) return;
       <div class="card" id="vb-builds"></div>
       ${state.botOwner ? `<div class="card" id="vb-beta"></div>` : ""}
       <div class="card"><h2>⬇️ 앱 받기</h2><div id="vb-dl"></div></div>
-      <div class="card"><h2>데스노트 · 화이트리스트</h2><div id="vb-lists"></div></div>`;
+      <div class="card"><h2>데스노트 · 화이트리스트</h2><div id="vb-lists"></div></div>
+      <div class="card" id="vb-guide"></div>`;
+    // 권한 맞춤 가이드 (guide.js, 12/16): 이 탭은 관리자만 → 운영진 전부. SQL 적용 전 옛 web_vb_perms 여도 staff 로 봄
+    if (window.bellaGuide) q(sb.rpc("web_vb_perms", { gid: G() })).then((pm) => window.bellaGuide($("#vb-guide"), { ...(pm || {}), staff: true, owner: !!state.botOwner || !!(pm && pm.owner) })).catch(() => {});
     const adminPm = { download_win: true, download_mobile: true };     // 관리자는 늘 받을 수 있음
     vbDownload($("#vb-dl"), adminPm);
     vbBuilds($("#vb-builds"), s, () => vbDownload($("#vb-dl"), adminPm));
@@ -1825,7 +1828,9 @@ ${b.dataset.what}`)) return;
           <div class="members">${whites.map((w) => `<span class="member">${esc(w.name)}<button title="빼기" data-wdel="${esc(w.name)}">×</button></span>`).join("") || `<span class="muted small">비어 있어요</span>`}</div>
           <div class="row"><input id="w-new" placeholder="게임 닉네임"><button id="w-add">넣기</button></div>`
           : `<p class="muted small">🔒 이 디스코드 서버는 관리자만 화이트리스트를 등록할 수 있어요.</p>`}
-      </div>`;
+      </div>
+      <div class="card" id="vb-guide"></div>`;
+    if (window.bellaGuide) window.bellaGuide($("#vb-guide"), pm);   // 권한 맞춤 가이드: 열린 기능만
     vbDownload($("#vb-dl"), pm);
     myNotes($("#my-notes"));
     const add = $("#w-add");
