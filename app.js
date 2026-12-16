@@ -1998,13 +1998,21 @@ ${b.dataset.what}`)) return;
     const draw = async () => {
       const rows = await q(sb.rpc("web_vb_releases")).catch(() => []);
       list.innerHTML = rows.map((r) => `<div>${APP[r.app] || esc(r.app)} <b>${esc(r.version)}</b> <span class="muted small">${fmtDate(r.pub_date)}${r.notes ? ` · ${esc(r.notes)}` : ""}</span>
-          ${r.enabled ? `<button class="ghost small" data-rel-off="${r.id}">내리기</button>` : `<span class="badge off">내림</span> <button class="ghost small" data-rel-on="${r.id}">다시 켜기</button>`}</div>`).join("")
+          ${r.enabled ? `<button class="ghost small" data-rel-off="${r.id}">내리기</button>` : `<span class="badge off">내림</span> <button class="ghost small" data-rel-on="${r.id}">다시 켜기</button>`}
+          ${r.force ? `<span class="badge">강제</span> <button class="ghost small" data-force-off="${r.id}">강제 끄기</button>` : `<button class="ghost small" data-force-on="${r.id}">강제 켜기</button>`}</div>`).join("")
         || `<p class="muted small">올린 판 없음</p>`;
       list.querySelectorAll("[data-rel-off],[data-rel-on]").forEach((b) => (b.onclick = async () => {
         const off = !!b.dataset.relOff;
         if (!confirm(off ? "이 판을 내릴까요? 앱은 그 전 판을 최신으로 봐요." : "이 판을 켤까요? 받기 권한이 있는 앱에 자동으로 깔려요.")) return;
         await q(sb.rpc("web_vb_release_enable", { rid: +(b.dataset.relOff || b.dataset.relOn), on_: !off }));
         toast(off ? "내렸어요" : "다시 켰어요"); draw();
+      }));
+      // 강제 (12/17 사용자 "서버가 옛 판을 못 받는 경우만 [나중에] 없이 강제")
+      list.querySelectorAll("[data-force-on],[data-force-off]").forEach((b) => (b.onclick = async () => {
+        const on = !!b.dataset.forceOn;
+        if (!confirm(on ? "이 판을 강제로 할까요? 앱이 [나중에] 없이 바로 깔아요." : "강제를 끌까요?")) return;
+        await q(sb.rpc("web_vb_release_force", { rid: +(b.dataset.forceOn || b.dataset.forceOff), on_: on }));
+        toast(on ? "강제로 했어요" : "강제를 껐어요"); draw();
       }));
       const lg = await q(sb.rpc("web_vb_update_logs", { lim: 50 })).catch(() => []);
       logs.innerHTML = lg.map((l) => `<div class="small">${fmtDate(l.at)} · ${APP[l.app] || esc(l.app || "")} · ${esc(l.from_ver || "")} → ${esc(l.to_ver || "")} · ${esc(l.stage)} · ${esc(l.user_id)}
