@@ -278,20 +278,29 @@
     const me = lin(node, asp, g), h = me.s * w + me.c; let xx = x;
     ch.forEach((k) => { const f = lin(k, asp, g), wk = (h - f.c) / f.s; place(k, asp, g, xx, y, wk, out); xx += wk + g; });
   }
-  // 고르는 기준 (12/17 사용자 "한장이 너무 작아지면 좀 곤란하지 않나"): 가장 작은 그림이 가장 크게 보이는 배치 (가장 작은 그림 넓이 최대),
-  //   같으면 넓이 합 큰 쪽. 후보에 '한 장이 한쪽 열 전체 + 나머지 위아래' 꼴 포함 (순서를 지키는 쪽: 앞 그림들 위아래 | 마지막 한 장, 첫 장 | 뒤 그림들 위아래)
+  // 고르는 기준: 그림 넓이 합이 가장 큰 배치. 단 3장이 가로 둘 + 세로 하나면 세로가 한쪽 열 전체로 길게 서고 가로 둘은 반대쪽에 위아래
+  //   (12/17 사용자 "가로가로세로나 세로가로가로 조합에만 좌우에 길게 서면 될듯"): 가로·가로·세로 → 세로 오른쪽, 세로·가로·가로 → 세로 왼쪽,
+  //   가로·세로·가로 → 세로 오른쪽 (사용자 답 기다리는 중, 12/17 총괄)
+  N.fixedLayout = function (asp) {
+    if (asp.length !== 3) return null;
+    const P = asp.map((a) => a < 1), Lw = asp.map((a) => a > 1), p = P.indexOf(true);
+    if (P.filter(Boolean).length !== 1 || Lw.filter(Boolean).length !== 2) return null;
+    if (p === 0) return { r: [0, { c: [1, 2] }] };
+    return { r: [{ c: [0, 1, 2].filter((k) => k !== p) }, p] };
+  };
   // W0 = 쓸 수 있는 너비, maxH = 높이 한도
   N.bestLayout = function (asp, W0, maxH, gap) {
     const g = gap == null ? N.IMG.gap : gap, H0 = maxH || N.IMG.maxH;
     let best = null;
-    N.layoutsFor(asp.length).forEach((tree) => {
+    const fixed = N.fixedLayout(asp);
+    (fixed ? [fixed] : N.layoutsFor(asp.length)).forEach((tree) => {
       const f = lin(tree, asp, g);
       let w = W0, h = f.s * w + f.c;
       if (h > H0) { w = (H0 - f.c) / f.s; h = H0; }
       if (w <= 0) return;
       const rects = []; place(tree, asp, g, 0, 0, w, rects);
-      const area = rects.reduce((a, r) => a + r.w * r.h, 0), least = Math.min(...rects.map((r) => r.w * r.h));
-      if (!best || least > best.least + 1e-6 || (Math.abs(least - best.least) <= 1e-6 && area > best.area + 1e-6)) best = { tree, rects, w, h, area, least };
+      const area = rects.reduce((a, r) => a + r.w * r.h, 0);
+      if (!best || area > best.area + 1e-6) best = { tree, rects, w, h, area };
     });
     const dx = (W0 - best.w) / 2;   // 좁으면 가운데
     best.rects = best.rects.map((r) => ({ x: r.x + dx, y: r.y, w: r.w, h: r.h }));
