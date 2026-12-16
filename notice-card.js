@@ -278,19 +278,17 @@
   function drawPalette() {
     const sw = ([n, c]) => `<button type="button" class="nt-sw" data-c="${esc(c)}" title="${esc(n)}" style="background:${esc(c)}"></button>`;
     $("#nt-pal").innerHTML = N.paletteFor(S.paper).map(sw).join("")
-      + `<button type="button" class="nt-sw nt-plus" id="nt-free-btn">＋</button>
-         <button type="button" class="nt-sw nt-reset" data-c="">기본</button>
-         <span id="nt-free" hidden><input type="color" id="nt-free-pick" value="${esc(S.free)}"><input type="text" id="nt-free-hex" value="${esc(S.free)}" maxlength="7" placeholder="#RRGGBB" spellcheck="false"></span>`;
+      + `<span class="nt-free"><button type="button" class="nt-sw nt-plus" id="nt-free-btn"${S.freeUsed ? ` style="background:${esc(S.free)}"` : ""}>＋</button><input type="color" id="nt-free-pick" value="${esc(S.free)}" tabindex="-1" aria-hidden="true"></span>
+         <button type="button" class="nt-sw nt-reset" data-c="">기본</button>`;
     keepSel($("#nt-pal"));
     document.querySelectorAll(".nt-sw[data-c]").forEach((b) => (b.onclick = () => color(b.dataset.c)));
-    $("#nt-free-btn").onclick = () => { const f = $("#nt-free"); f.hidden = !f.hidden; };
-    // 자유 색: 고르는 순간 · 헥스 입력 후 Enter 로 바로 적용 (12/16 사용자: [칠하기] 버튼 없앰)
-    $("#nt-free-pick").oninput = (e) => { S.free = e.target.value; $("#nt-free-hex").value = S.free; color(S.free, true); };
-    $("#nt-free-hex").onkeydown = (e) => {
-      if (e.key !== "Enter") return;
-      e.preventDefault();
-      const h = N.hex(e.target.value); if (!h) return say("#RRGGBB", true);
-      S.free = h; $("#nt-free-pick").value = h; color(h);
+    // 자유 색 (12/16 사용자 "+버튼 대신에 걍 선택한 색상으로 바꿔서 띄워주되 원 안에 + 그대로 … 헥스는 우리만 알면 되지"):
+    //   [＋] 원을 누를 때마다 색 고르기 창 (지난번 색이 골라진 채로) → 고르면 바로 고른 글자에 적용 + 원 바탕이 그 색. 헥스 칸 · [적용] 없음
+    $("#nt-free-btn").onclick = () => { const k = $("#nt-free-pick"); k.value = S.free; k.click(); };
+    $("#nt-free-pick").onchange = (e) => {
+      const h = N.hex(e.target.value); if (!h) return;
+      S.free = h; S.freeUsed = true; $("#nt-free-btn").style.background = h;
+      color(h);
     };
   }
 
