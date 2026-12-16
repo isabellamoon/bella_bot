@@ -13,7 +13,9 @@
   N.BELLA_H = 900;                 // 벨라 전신 높이 = 카드 최소 높이 (발끝 = 카드 왼쪽 아래, 머리는 테두리 위로 살짝)
   N.FRAME = { out: 24, top: 46 };
   N.PAD = { top: 120, bottom: 90, right: 96, gap: 56 };   // 글 자리 여백 (위 = 우상단 장식 자리)
-  N.FONT = "'Pretendard','Noto Sans KR','Malgun Gothic','Apple SD Gothic Neo',sans-serif";
+  // 글꼴 (12/16 사용자 "프리텐다드, 산스, 맑은고딕을 순서대로 … 굳이 선택하게 넣지는 말고"): Pretendard 웹폰트를 페이지가 직접 불러옴
+  //   (notice-card.html, jsdelivr) → 어느 기기에서 써도 같은 글꼴. 못 받으면 Noto Sans KR → 맑은고딕 순
+  N.FONT = "'Pretendard Variable','Pretendard','Noto Sans KR','Malgun Gothic','Apple SD Gothic Neo',sans-serif";
   N.SIZE = { title: 76, body: 44, lh: 1.5, tlh: 1.3, min: 0.6 };
   N.FRAMECOL = { gold: "#d9b25f", lav: "#a78bfa", glow: "rgba(167,139,250,.75)", line: "#e6c36a" };
   N.textBox = (bellaW) => { const x0 = N.FRAME.out + Math.round(bellaW) + N.PAD.gap, x1 = N.W - N.FRAME.out - N.PAD.right; return { x0, x1, w: x1 - x0 }; };
@@ -324,7 +326,7 @@
     N.drawBase(cv.getContext("2d"), baseOpt());
     fit();
     $("#nt-long").hidden = !L.tooLong;
-    $("#nt-send").disabled = L.tooLong;
+    $("#nt-send").disabled = L.tooLong; $("#nt-save").disabled = L.tooLong; $("#nt-copy").disabled = L.tooLong;
     const m = model(), low = N.colorsUsed(m).filter((c) => N.lowColor(c, S.paper));
     $("#nt-low").hidden = !low.length;
     try { sessionStorage.setItem("notice_draft", JSON.stringify({ model: m, message: $("#nt-message").value, theme: S.theme.id, paper: S.paper })); } catch (e) {}
@@ -413,6 +415,9 @@
     $("#nt-hr").onclick = () => { S.field = $("#nt-body"); cmd("insertHorizontalRule"); };
     document.querySelectorAll("[data-align]").forEach((b) => (b.onclick = () => cmd({ left: "justifyLeft", center: "justifyCenter", right: "justifyRight" }[b.dataset.align])));
     $("#nt-send").onclick = send;
+    $("#nt-save").onclick = savePng;
+    $("#nt-copy").onclick = copyPng;
+    if (!(navigator.clipboard && window.ClipboardItem)) $("#nt-copy").hidden = true;   // 그림 복사를 못 하는 브라우저
   }
   async function send() {
     const m = model(), title = m.title.runs.map((r) => r.t).join("").trim();
@@ -433,6 +438,33 @@
     } catch (e) { say(e.message, true); }
     b.disabled = S.tooLong;
   }
+  // 내보내기 (12/16 사용자 "완성된 공지카드 내보내기 버튼도 … 카톡방에도 올릴 가능성"): 올리는 그림과 같은 PNG (render 하나)
+  const fileName = () => { const d = new Date(Date.now() + 9 * 3600e3).toISOString(); return `공지카드-${d.slice(0, 10).replace(/-/g, "")}-${d.slice(11, 16).replace(":", "")}.png`; };
+  function ready() {
+    const m = model();
+    if (!m.title.runs.map((r) => r.t).join("").trim() && !m.blocks.some((b) => b.type === "p" || b.type === "li")) { say("제목이나 본문을 넣어 주세요", true); return false; }
+    if (S.tooLong) { say("글이 너무 길어요", true); return false; }
+    window.getSelection().removeAllRanges();
+    return true;
+  }
+  function savePng() {
+    if (!ready()) return;
+    render().toBlob((b) => {
+      if (!b) return say("그림을 만들지 못했어요", true);
+      const a = document.createElement("a"), url = URL.createObjectURL(b);
+      a.href = url; a.download = fileName(); document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      say(`내려받았어요 — ${a.download}`);
+    }, "image/png");
+  }
+  async function copyPng() {
+    if (!ready()) return;
+    try {
+      const b = await new Promise((ok) => render().toBlob(ok, "image/png"));
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": b })]);
+      say("그림을 복사했어요 — 카톡 · 디스코드 입력칸에 붙여넣기 하면 돼요.");
+    } catch (e) { say("그림 복사가 막혔어요 — [내려받기]로 받아 주세요", true); }
+  }
   async function showPosts() {
     try {
       const rows = await rpc("notice_my_posts", { sess: S.sess });
@@ -441,5 +473,9 @@
       const re = $("#nt-posts-re"); if (re) re.onclick = showPosts;
     } catch (e) { /* 상태 보기만 실패 — 올리기는 이미 됨 */ }
   }
-  (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(start);
+  // Pretendard 를 받은 뒤 시작 (최대 4초 기다림 — 못 받으면 다음 글꼴로 그대로 시작)
+  const fontsIn = document.fonts && document.fonts.load
+    ? Promise.race([Promise.all(["400 44px 'Pretendard Variable'", "700 76px 'Pretendard Variable'"].map((f) => document.fonts.load(f, "가나다ABC123"))), new Promise((ok) => setTimeout(ok, 4000))]).catch(() => {})
+    : Promise.resolve();
+  fontsIn.then(() => (document.fonts && document.fonts.ready) || null).then(start);
 })();
