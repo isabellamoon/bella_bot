@@ -1951,7 +1951,14 @@ ${b.dataset.what}`)) return;
             <option value="win-adv">🧪 PC 어드밴스판 (베타만)</option><option value="grp">💰 Bella-GRP (Bella-GRP-aNN.zip)</option></select>
           <input type="file" id="vb-up-f" accept=".zip,.apk"><button id="vb-up">올리기</button></div>
         <div class="board-list">${list.map((b) => `<div>${esc(b.path)} <span class="muted small">${mb(b.size)} · ${fmtDate(b.uploaded_at)}</span>
-          <button class="ghost small" data-del="${esc(b.path)}">지우기</button></div>`).join("") || `<p class="muted small">올린 빌드 없음</p>`}</div></details>` : ""}`;
+          <button class="ghost small" data-del="${esc(b.path)}">지우기</button></div>`).join("") || `<p class="muted small">올린 빌드 없음</p>`}</div></details>
+      <details id="vb-upd"><summary><b>⟳ 자동 업데이트</b> <span class="muted small">(봇 주인만)</span></summary>
+        <div class="row"><select id="vb-upd-app"><option value="pc">🖥️ PC</option><option value="pc-adv">🧪 PC 어드밴스판</option><option value="grp">💰 Bella-GRP</option></select>
+          <label class="small">설치 파일 <input type="file" id="vb-upd-f" accept=".exe"></label>
+          <label class="small">.sig <input type="file" id="vb-upd-sig" accept=".sig"></label></div>
+        <div class="row"><input id="vb-upd-ver" placeholder="버전" size="22"><input id="vb-upd-notes" placeholder="메모" style="flex:1"><button id="vb-upd-go">올리기</button></div>
+        <div class="board-list" id="vb-upd-list"></div>
+        <h3 class="small">업데이트 실패 기록</h3><div class="board-list" id="vb-upd-logs"></div></details>` : ""}`;
     box.querySelectorAll(".vb-pick").forEach((x) => (x.onchange = async () => {
       await q(sb.from("boss_settings").upsert({ guild_id: G(), [x.dataset.k === "win" ? "vb_win_build" : "vb_mobile_build"]: x.value || null }, { onConflict: "guild_id" }));
       st[x.dataset.k === "win" ? "vb_win_build" : "vb_mobile_build"] = x.value || null;
@@ -1973,12 +1980,58 @@ ${b.dataset.what}`)) return;
         : k === "grp" ? `${f.name} 올렸어요 — 분배 탭에 가장 최근 Bella-GRP 로 바로 보여요` : `${f.name} 올렸어요 — 위에서 골라야 길드원에게 보여요`);
       vbBuilds(box, st, after); after();
     };
+    if (state.botOwner) vbUpdates(box);
     box.querySelectorAll("[data-del]").forEach((b) => (b.onclick = async () => {
       if (!confirm(`${b.dataset.del} 을(를) 지울까요? 이 빌드를 고른 디스코드 서버는 받기가 안 보여요.`)) return;
       const { error } = await sb.storage.from(VB_BUCKET).remove([b.dataset.del]);
       if (error) return toast(`지우기 실패: ${error.message}`, "red");
       toast("지웠어요"); vbBuilds(box, st, after); after();
     }));
+  }
+
+  // 자동 업데이트 판 (봇 주인, 12/17 총괄): NSIS 설치 파일 → Storage upd/<app>/ · .sig 내용 · 버전(빌드 태그 전체, v 없이) · 메모 → web_vb_release_add
+  //   앱은 Edge Function vb-update 로 가장 최근 판을 받음 (SQL app_update.sql). 잘못 올린 판은 [내리기] (줄은 남음)
+  async function vbUpdates(box) {
+    const list = box.querySelector("#vb-upd-list"), logs = box.querySelector("#vb-upd-logs");
+    if (!list) return;
+    const APP = { pc: "🖥️ PC", "pc-adv": "🧪 PC 어드밴스판", grp: "💰 Bella-GRP" };
+    const draw = async () => {
+      const rows = await q(sb.rpc("web_vb_releases")).catch(() => []);
+      list.innerHTML = rows.map((r) => `<div>${APP[r.app] || esc(r.app)} <b>${esc(r.version)}</b> <span class="muted small">${fmtDate(r.pub_date)}${r.notes ? ` · ${esc(r.notes)}` : ""}</span>
+          ${r.enabled ? `<button class="ghost small" data-rel-off="${r.id}">내리기</button>` : `<span class="badge off">내림</span> <button class="ghost small" data-rel-on="${r.id}">다시 켜기</button>`}</div>`).join("")
+        || `<p class="muted small">올린 판 없음</p>`;
+      list.querySelectorAll("[data-rel-off],[data-rel-on]").forEach((b) => (b.onclick = async () => {
+        const off = !!b.dataset.relOff;
+        if (off && !confirm("이 판을 내릴까요? 앱은 그 전 판을 최신으로 봐요.")) return;
+        await q(sb.rpc("web_vb_release_enable", { rid: +(b.dataset.relOff || b.dataset.relOn), on_: !off }));
+        toast(off ? "내렸어요" : "다시 켰어요"); draw();
+      }));
+      const lg = await q(sb.rpc("web_vb_update_logs", { lim: 50 })).catch(() => []);
+      logs.innerHTML = lg.map((l) => `<div class="small">${fmtDate(l.at)} · ${APP[l.app] || esc(l.app || "")} · ${esc(l.from_ver || "")} → ${esc(l.to_ver || "")} · ${esc(l.stage)} · ${esc(l.user_id)}
+          <span class="muted">${esc(l.error || "")}</span></div>`).join("") || `<p class="muted small">기록 없음</p>`;
+    };
+    draw();
+    const go = box.querySelector("#vb-upd-go");
+    go.onclick = async () => {
+      const app = box.querySelector("#vb-upd-app").value, f = box.querySelector("#vb-upd-f").files[0], sf = box.querySelector("#vb-upd-sig").files[0];
+      const ver = box.querySelector("#vb-upd-ver").value.trim().replace(/^v/i, ""), notes = box.querySelector("#vb-upd-notes").value.trim();
+      if (!f || !sf) return toast("설치 파일과 .sig 를 골라 주세요", "red");
+      if (!f.name.toLowerCase().endsWith(".exe")) return toast("설치 파일은 .exe 예요", "red");
+      if (!/^[\w.\-]+$/.test(f.name)) return toast("파일 이름은 영문 · 숫자 · - . _ 만", "red");
+      if (!/^[0-9A-Za-z][0-9A-Za-z.+\-]{0,63}$/.test(ver)) return toast("버전을 넣어 주세요 (빌드 태그 전체, v 없이)", "red");
+      const sig = (await sf.text()).trim();
+      if (!sig) return toast(".sig 가 비었어요", "red");
+      const path = `upd/${app}/${f.name}`;
+      go.disabled = true; go.textContent = "올리는 중…";
+      const done = () => { go.disabled = false; go.textContent = "올리기"; };
+      const { error } = await sb.storage.from(VB_BUCKET).upload(path, f, { upsert: false, contentType: "application/vnd.microsoft.portable-executable" });
+      if (error) { done(); return toast(`올리기 실패: ${error.message}`, "red"); }
+      try { await q(sb.rpc("web_vb_release_add", { app_: app, version_: ver, path_: path, sig, notes_: notes })); }
+      catch (e) { await sb.storage.from(VB_BUCKET).remove([path]); done(); return; }   // 판 정보가 안 들어가면 파일도 지움 (q 가 오류를 띄움)
+      done(); toast(`${APP[app]} ${ver} 올렸어요`);
+      ["#vb-upd-f", "#vb-upd-sig", "#vb-upd-ver", "#vb-upd-notes"].forEach((id) => (box.querySelector(id).value = ""));
+      draw();
+    };
   }
 
   async function myNotes(box) {
