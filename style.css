@@ -308,3 +308,16 @@ input[type=checkbox], input[type=radio] { min-width: 0; width: auto; }
   .u-tbl .u-c { border-bottom: 0; padding: 4px 0; }
   .u-tbl .u-add { flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
 }
+
+/* 보스 번들 (보스 탭, 12/19): 워페어 목록 · 보스 현황판 · 파머스 목록 */
+.bb-wrap { display: grid; grid-template-columns: minmax(170px, 1fr) minmax(0, 2.2fr) minmax(170px, 1fr); gap: 12px; align-items: start; }
+.bb-list, .bb-board { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-height: 160px; background: var(--panel-2); }
+.bb-list h3 { margin: 0 0 6px; font-size: 14px; }
+.bb-rows { display: grid; gap: 4px; }
+.bb-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 7px; font-size: 13px; cursor: grab; background: var(--panel); }
+.bb-row.bb-lead { font-weight: 700; }
+.bb-row.bb-member { margin-left: 14px; }
+.bb-row .bb-x { padding: 0 6px; line-height: 1.4; }
+.bb-board [data-boss] { cursor: grab; }
+.bb-over { outline: 2px dashed var(--accent); outline-offset: 1px; }
+@media (max-width: 860px) { .bb-wrap { grid-template-columns: 1fr; } }

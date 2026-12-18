@@ -236,6 +236,8 @@
   }
 
   // ---------- 보스 ----------
+  // 보스 번들 가운데 보스 현황판 — 어떤 판인지 사용자 확인 중 (12/19), 지금은 빈 자리 (현황판으로 끌어 놓기 = 빼기는 됨)
+  async function bundleBoard(el) { el.innerHTML = ""; }
   async function bossesTab(v) {
     const rows = await q(sb.from("bosses").select("name,respawn_min,aliases,hidden_until,schedule,display,wait_first,kind,alert_offsets,raid_on,turn_exempt").eq("guild_id", G()).order("respawn_min").order("name"));
     const now = kstIso(new Date());
@@ -273,6 +275,7 @@
               </td></tr>`;
           }).join("")}</tbody></table></div>
       </div>
+      <div class="card" id="bb-card"></div>
       <div class="card">
         <h2>보스 추가</h2>
         <div class="grid">
@@ -283,6 +286,10 @@
         </div>
         <p><button class="primary" id="nb-add">추가</button></p>
       </div>`;
+    // 보스 번들 (12/19): 워페어 목록 · 보스 현황판 · 파머스 목록 — boss-bundle.js
+    if (window.BellaBossBundle) BellaBossBundle.mount($("#bb-card"), { sb, q, G, toast, esc, FARM_DEFAULT, bosses: rows, board: bundleBoard })
+      .catch((e) => { console.error(e); $("#bb-card") && ($("#bb-card").innerHTML = `<h2>보스 번들</h2><p class="muted">불러오지 못했어요: ${esc(e.message)}</p>`); });
+    else $("#bb-card").remove();
     const aliasList = (t) => t.split(/[,/、]/).map((x) => x.trim()).filter(Boolean).join(",");
     // 보스 순서: ⠿ 를 끌어서 바꾸면 바로 저장 (길드 하나에 한 벌, boss_settings.boss_order)
     if (window.Sortable) Sortable.create(v.querySelector("tbody"), {
@@ -1253,7 +1260,6 @@ ${b.dataset.what}`)) return;
     const HEAD = ["합계", "보스", "전투", ...BATTLE_TYPES, "기타누락"];
     const ncol = 3 + HEAD.length * 2;
     const chk = (cls, val, on) => `<label class="chk"><input type="checkbox" class="${cls}" value="${esc(val)}" ${on ? "checked" : ""}> ${esc(label[val] || val)}</label>`;
-    const extra = av.boss_view === "farmers" ? av.farm.filter((n) => !label[n]) : [];   // 목록에 없는 이름(지운 보스 등)도 보이게
     v.innerHTML = `${attScopeChips}${failCard.html}
       <div class="card">
         <h2>👁️ 출석 보기 <span class="muted small">(길드 전체 적용)</span></h2>
@@ -1262,13 +1268,6 @@ ${b.dataset.what}`)) return;
           ${Object.entries(BOSS_VIEWS).map(([k, t]) => `<button data-bview="${k}" class="${av.boss_view === k ? "primary" : ""}">${t}</button>`).join("")}
           <b style="margin-left:16px">전투</b>
           ${Object.entries(BATTLE_VIEWS).map(([k, t]) => `<button data-tview="${k}" class="${av.battle_view === k ? "primary" : ""}">${t}</button>`).join("")}</div>
-        ${av.boss_view === "farmers"
-          ? `<details open><summary><b>🌾 파머스에 넣을 보스</b> <span class="muted small">${av.farm.length}종 · 기본은 인터보스 5종</span></summary>
-              <div class="members">${bosses.map((b) => chk("farm-b", b.name, av.farm.includes(b.name))).join("")}${extra.map((n) => chk("farm-b", n, true)).join("")}</div>
-              <p><button id="farm-reset">기본으로 (인터보스 5종)</button></p></details>`
-          : `<details open><summary><b>⚔️ 워페어에 넣을 보스</b> <span class="muted small">${bosses.length - bosses.filter((b) => av.war_off.includes(b.name)).length}/${bosses.length}종 · 기본은 전부, 새 보스는 자동으로 들어가요</span></summary>
-              <div class="members">${bosses.map((b) => chk("war-b", b.name, !av.war_off.includes(b.name))).join("")}</div>
-              <p><button id="war-reset">전부 넣기</button></p></details>`}
         ${av.battle_view === "practice"
           ? `<details open><summary><b>🎯 프랙티스에 넣을 전투</b> <span class="muted small">${types.length}/${BATTLE_TYPES.length}종</span></summary>
               <div class="members">${BATTLE_TYPES.map((t) => chk("prac-t", t, av.practice.includes(t))).join("")}</div></details>`
@@ -1319,12 +1318,7 @@ ${b.dataset.what}`)) return;
     v.querySelectorAll("[data-bview]").forEach((b) => (b.onclick = () => saveView({ att_boss_view: b.dataset.bview }, `보스: ${BOSS_VIEWS[b.dataset.bview]}`)));
     v.querySelectorAll("[data-tview]").forEach((b) => (b.onclick = () => saveView({ att_battle_view: b.dataset.tview }, `전투: ${BATTLE_VIEWS[b.dataset.tview]}`)));
     const picked = (cls) => [...v.querySelectorAll(`.${cls}`)].filter((x) => x.checked).map((x) => x.value);
-    v.querySelectorAll(".farm-b").forEach((x) => (x.onchange = () => saveView({ att_farm: JSON.stringify(picked("farm-b")) }, "파머스 보스를 바꿨어요")));
-    v.querySelectorAll(".war-b").forEach((x) => (x.onchange = () =>
-      saveView({ att_war_off: JSON.stringify([...v.querySelectorAll(".war-b")].filter((c) => !c.checked).map((c) => c.value)) }, "워페어 보스를 바꿨어요")));
     v.querySelectorAll(".prac-t").forEach((x) => (x.onchange = () => saveView({ att_practice: JSON.stringify(picked("prac-t")) }, "프랙티스 전투를 바꿨어요")));
-    const fr = $("#farm-reset"); if (fr) fr.onclick = () => saveView({ att_farm: null }, "파머스: 기본(인터보스 5종)");
-    const wr = $("#war-reset"); if (wr) wr.onclick = () => saveView({ att_war_off: null }, "워페어: 전체 보스");
     catsEditor($("#cats-box"), bosses, stRows[0], label, saveView, anyBattle.length > 0);
     scoreEditor($("#score-box"), bosses, stRows[0], label);
     $("#a-month").onchange = (e) => { state.month = e.target.value; render(); };
