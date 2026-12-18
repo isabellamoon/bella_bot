@@ -329,3 +329,11 @@ input[type=checkbox], input[type=radio] { min-width: 0; width: auto; }
 .bb-card .bb-ctime { color: #b9aed0; font-size: 11px; }
 .bb-card.bb-alive { border-color: #3fae6a; }
 .bb-card.bb-alive .bb-ctime { color: #7ee2a2; }
+/* 그림 카드: 게임 현황판처럼 왼쪽 위 이름 · 왼쪽 아래 시각 */
+.bb-card.bb-pic { position: relative; padding: 0; min-height: 0; aspect-ratio: 501 / 279; overflow: hidden; border: 0; background: #1a1426; }
+.bb-card.bb-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.bb-card.bb-pic .bb-cname, .bb-card.bb-pic .bb-ctime { position: absolute; left: 6%; right: 30%; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
+.bb-card.bb-pic .bb-cname { top: 9%; font-size: clamp(10px, 0.85vw, 13px); }
+.bb-card.bb-pic .bb-ctime { bottom: 9%; font-size: clamp(9px, 0.75vw, 12px); color: #e7def5; }
+.bb-card.bb-pic.bb-alive { outline: 0; }
+.bb-card.bb-pic.bb-alive .bb-ctime { color: #8ff0b1; }

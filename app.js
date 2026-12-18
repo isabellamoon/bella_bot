@@ -237,6 +237,9 @@
 
   // ---------- 보스 ----------
   // 보스 번들 가운데 보스 현황판 — 어떤 판인지 사용자 확인 중 (12/19), 지금은 빈 자리 (현황판으로 끌어 놓기 = 빼기는 됨)
+  // 현황판 카드 그림 (site/img/board/alive · wait/<키>.webp) · 게임 현황판에서 본 레벨 (모르면 이름만)
+  const BOARD_IMG = {"거인의 세번째 손": "b01", "고트시스": "b02", "라이라프스": "b03", "모르멘": "b04", "베딕스": "b05", "복수의 메데이아": "b06", "봉인된 브델레스": "b07", "봉인된 아모르포스": "b08", "아라크네": "b09", "아르고스": "b10", "아르키기가스": "b11", "아모르포스": "b12", "알라스토르": "b13", "이오칸토스": "b14", "저주의 메데이아": "b15", "케르베로스": "b16", "크리소파고스": "b17", "키니 러우리": "b18", "키메라": "b19", "트라손": "b20", "트리포크": "b21", "할케오스": "b22"};
+  const BOARD_LV = { "저주의 메데이아": 45, "아라크네": 50, "키메라": 60, "아르고스": 65, "복수의 메데이아": 70, "케르베로스": 75, "크리소파고스": 35, "아모르포스": 35 };
   async function bundleBoard(el, bosses) {
     let sp = [], mine = [];
     try { [sp, mine] = await Promise.all([q(sb.rpc("web_board", { gid: G() })), q(sb.rpc("web_my_scopes", { gid: G() }))]); } catch {}
@@ -252,8 +255,16 @@
       const m = Math.round((Date.parse(r.at) - now) / 6e4);
       return m <= 0 ? "출현 가능" : m >= 60 ? `${Math.floor(m / 60)}시간 ${m % 60}분 후 출현` : `${m}분 후 출현`;
     };
-    el.innerHTML = `<div class="bb-grid">${bosses.map((b) => `<div class="bb-card${at.get(b.name) && at.get(b.name).alive ? " bb-alive" : ""}" data-boss="${esc(b.name)}">
-        <div class="bb-cname">${esc(b.name)}</div><div class="bb-ctime">${esc(when(b))}</div></div>`).join("")}</div>`;
+    el.innerHTML = `<div class="bb-grid">${bosses.map((b) => {
+      const alive = !!(at.get(b.name) && at.get(b.name).alive), k = BOARD_IMG[b.name], lv = BOARD_LV[b.name];
+      const nm = `${lv ? `Lv.${lv} ` : ""}${b.name}`;
+      return k   // 게임 현황판 카드 그림 (12/19, 출현 중 · 대기 두 벌). 그림 없는 보스는 CSS 카드
+        ? `<div class="bb-card bb-pic${alive ? " bb-alive" : ""}" data-boss="${esc(b.name)}">
+            <img src="img/board/${alive ? "alive" : "wait"}/${k}.webp" alt="" loading="lazy" draggable="false">
+            <div class="bb-cname">${esc(nm)}</div><div class="bb-ctime">${esc(when(b))}</div></div>`
+        : `<div class="bb-card${alive ? " bb-alive" : ""}" data-boss="${esc(b.name)}">
+            <div class="bb-cname">${esc(nm)}</div><div class="bb-ctime">${esc(when(b))}</div></div>`;
+    }).join("")}</div>`;
   }
   async function bossesTab(v) {
     const rows = await q(sb.from("bosses").select("name,respawn_min,aliases,hidden_until,schedule,display,wait_first,kind,alert_offsets,raid_on,turn_exempt").eq("guild_id", G()).order("respawn_min").order("name"));
