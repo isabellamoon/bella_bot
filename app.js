@@ -237,7 +237,24 @@
 
   // ---------- 보스 ----------
   // 보스 번들 가운데 보스 현황판 — 어떤 판인지 사용자 확인 중 (12/19), 지금은 빈 자리 (현황판으로 끌어 놓기 = 빼기는 됨)
-  async function bundleBoard(el) { el.innerHTML = ""; }
+  async function bundleBoard(el, bosses) {
+    let sp = [], mine = [];
+    try { [sp, mine] = await Promise.all([q(sb.rpc("web_board", { gid: G() })), q(sb.rpc("web_my_scopes", { gid: G() }))]); } catch {}
+    const at = new Map();                                              // 보스 → 시각 줄 (내 서버 · 서버 그룹 먼저)
+    for (const r of [...sp].sort((a, b) => ((mine || []).includes(b.scope) ? 1 : 0) - ((mine || []).includes(a.scope) ? 1 : 0)))
+      if (!at.has(r.boss)) at.set(r.boss, r);
+    const now = Date.now();
+    const when = (b) => {
+      const r = at.get(b.name);
+      if (r && r.alive) return "출현 중";
+      if (decodeSchedule(b.schedule).length) return `${fmtRule(b)} 출현`;
+      if (!r || !r.at) return "-";
+      const m = Math.round((Date.parse(r.at) - now) / 6e4);
+      return m <= 0 ? "출현 가능" : m >= 60 ? `${Math.floor(m / 60)}시간 ${m % 60}분 후 출현` : `${m}분 후 출현`;
+    };
+    el.innerHTML = `<div class="bb-grid">${bosses.map((b) => `<div class="bb-card${at.get(b.name) && at.get(b.name).alive ? " bb-alive" : ""}" data-boss="${esc(b.name)}">
+        <div class="bb-cname">${esc(b.name)}</div><div class="bb-ctime">${esc(when(b))}</div></div>`).join("")}</div>`;
+  }
   async function bossesTab(v) {
     const rows = await q(sb.from("bosses").select("name,respawn_min,aliases,hidden_until,schedule,display,wait_first,kind,alert_offsets,raid_on,turn_exempt").eq("guild_id", G()).order("respawn_min").order("name"));
     const now = kstIso(new Date());

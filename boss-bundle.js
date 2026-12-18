@@ -95,7 +95,7 @@
         <div class="bb-list" data-mode="farmers"></div>
       </div>`;
     const board = box.querySelector(".bb-board");
-    await ctx.board(board);
+    await ctx.board(board, ctx.bosses);
     board.querySelectorAll("[data-boss]").forEach((c) => { c.draggable = true; });
     const paint = (mode) => {
       const el = box.querySelector(`.bb-list[data-mode="${mode}"]`), st = M[mode];

@@ -321,3 +321,11 @@ input[type=checkbox], input[type=radio] { min-width: 0; width: auto; }
 .bb-board [data-boss] { cursor: grab; }
 .bb-over { outline: 2px dashed var(--accent); outline-offset: 1px; }
 @media (max-width: 860px) { .bb-wrap { grid-template-columns: 1fr; } }
+/* 가운데 = 게임 콘텐츠 현황판 줄인 것: 3칸 카드 */
+.bb-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.bb-card { border: 1px solid #4b3a63; border-radius: 6px; padding: 6px 8px; min-height: 52px; display: flex; flex-direction: column; justify-content: space-between;
+  background: linear-gradient(160deg, #2a1d3d 0%, #1a1426 100%); color: #e9e3f5; font-size: 12px; user-select: none; }
+.bb-card .bb-cname { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bb-card .bb-ctime { color: #b9aed0; font-size: 11px; }
+.bb-card.bb-alive { border-color: #3fae6a; }
+.bb-card.bb-alive .bb-ctime { color: #7ee2a2; }
